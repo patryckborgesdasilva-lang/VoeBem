@@ -1,8 +1,7 @@
 {
-  "name": "voabem-backend",
+  "name": "radar-agencia",
   "version": "1.0.0",
   "type": "module",
-  "dependencies": {
-    "@supabase/supabase-js": "^2.39.0"
-  }
+  "scripts": { "test": "node --test" },
+  "dependencies": { "@supabase/supabase-js": "^2.39.0" }
 }
