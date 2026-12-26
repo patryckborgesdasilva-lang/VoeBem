@@ -3,7 +3,8 @@ import { autorizado } from '../lib/auth.js';
 import { rodarRadar } from '../lib/radar.js';
 import { buscarInteresse, listarVoos } from '../lib/serpapi.js';
 import { lerVitrine, mesPadrao } from '../lib/vitrine.js';
-import { lerDicas } from '../lib/dicas.js';
+import { enviarWhatsApp } from '../lib/whatsapp.js';
+import { lerDicas, enviarDicas, textoAnuncio } from '../lib/dicas.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -21,7 +22,7 @@ const acoes = {
     const [um, dois] = await Promise.all([1, 2].map(adultos => listarVoos({ origem, destino, ida, volta, adultos })));
     return { um, dois };
   },
-  async vitrine({ mes, origem = process.env.ORIGEM || 'GIG,SDU', escopo = 'nacional' }) {
+  async vitrine({ mes, origem = process.env.ORIGEM || 'GIG,SDU', escopo = 'nacional', nome = '' }) {
     const m = Number(mes) || mesPadrao();
     exige(Number.isInteger(m) && m >= 1 && m <= 12, 'Mês inválido.');
     exige(IATA.test(origem), 'Escolha uma origem da lista.');
@@ -31,6 +32,7 @@ const acoes = {
       lerVitrine(supabase, 'procurados', m, { origem, escopo }), lerVitrine(supabase, 'baratos', 0, { origem, escopo }),
     ])).map(r => r.status === 'fulfilled' ? r.value : (console.error(r.reason), { dados: [], erro: r.reason.message }));
     const dicas = await lerDicas(supabase, origem).catch(e => (console.error(e), { atualizado: null, itens: [] }));
+    dicas.itens = dicas.itens.map(d => ({ ...d, texto: textoAnuncio(d, String(nome).slice(0, 60) || origem) }));
     return { mes: m, procurados, baratos, dicas };
   },
   async destino({ cidade, aeroporto, mes, noites }) {
@@ -64,6 +66,10 @@ const acoes = {
   async lead({ nome, destino, mes, comprou }) {
     exige(nome && destino, 'Informe nome e destino.');
     ok(await supabase.from('leads').insert({ nome, destino, mes: mes || null, comprou: !!comprou }));
+  },
+  async whatsapp() {
+    const enviado = await enviarDicas(supabase, async texto => { exige(await enviarWhatsApp(texto), 'WhatsApp ainda não configurado na Vercel.'); return true; });
+    exige(enviado, 'Ainda não há dicas recentes saindo do Rio. Atualize a página e tente de novo.');
   },
   async rodar() { return rodarRadar(supabase); },
 };

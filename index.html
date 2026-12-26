@@ -68,6 +68,7 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
   <h2>🔥 Dicas de venda de hoje</h2>
   <small id="quando"></small>
   <div id="dicas"></div>
+  <div><button type="button" class="sec" id="zap">📲 Enviar no meu WhatsApp agora</button></div>
   <p><small><b>Antes de postar:</b> confirme o preço no site da companhia, mostre o valor total (com taxa de embarque e a sua taxa de serviço), informe bagagem e regras de remarcação e avise que está sujeito a disponibilidade.</small></p>
 </section>
 
@@ -187,10 +188,6 @@ function voos({ um, dois }) {
 }
 
 const SELOS = { agora: ['Anuncie agora', 'na melhor janela de compra'], antecipado: ['Vá divulgando', 'ainda há tempo para planejar'], urgente: ['Última hora', 'viagem muito próxima'] };
-function textoAnuncio(d, origem) {
-  const bagagem = d.escopo === 'nacional' && /^(gol|latam|azul)$/i.test(d.companhia || '') ? 'Mala de mão inclusa.' : 'Consulte a bagagem incluída.';
-  return `✈️ ${origem} → ${d.nome}, ${br(d.ida)} a ${br(d.volta)}\nA partir de ${reais(d.preco)} por pessoa, ida e volta (${d.companhia})\n${bagagem} Preço consultado em ${new Date().toLocaleDateString('pt-BR')}, sujeito a disponibilidade.\nChama no direct!`;
-}
 function mostrarDicas({ atualizado, itens }, origem) {
   const alvo = $('#dicas'); alvo.replaceChildren();
   $('#quando').textContent = atualizado ? `Saindo de ${origem} · preços de ${new Date(atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · seleção automática, atualizada todo dia` : '';
@@ -200,7 +197,7 @@ function mostrarDicas({ atualizado, itens }, origem) {
     info.append(el('span', selo, 'selo'), el('strong', d.nome), el('br'), el('small', `${br(d.ida)} a ${br(d.volta)} · ${d.companhia} · ${motivo}`));
     const b = el('button', 'Copiar anúncio', 'sec'); b.type = 'button';
     b.onclick = async () => {
-      try { await navigator.clipboard.writeText(textoAnuncio(d, origem)); b.textContent = 'Copiado ✓'; }
+      try { await navigator.clipboard.writeText(d.texto); b.textContent = 'Copiado ✓'; }
       catch { aviso('Não consegui copiar. Tente em outro navegador.'); }
     };
     linha.append(info, el('span', `👤 ${reais(d.preco)}`, 'preco'), b); alvo.append(linha);
@@ -214,7 +211,7 @@ async function vitrine() {
   for (const s of document.querySelectorAll('.saindo')) s.textContent = campo.replace(/ \(.*/, '');
   for (const id of ['procurados', 'baratos']) $('#' + id).replaceChildren(el('small', 'Buscando destinos…'));
   try {
-    const { resultado } = await api({ acao: 'vitrine', mes: $('#mes').value, origem, escopo });
+    const { resultado } = await api({ acao: 'vitrine', mes: $('#mes').value, origem, escopo, nome: campo.replace(/ \(.*/, '') });
     if (n !== pedido) return; // já escolheram outra coisa
     for (const id of ['procurados', 'baratos']) {
       if (resultado[id].erro) $('#' + id).replaceChildren(el('small', 'Não consegui buscar esta lista: ' + resultado[id].erro));
@@ -290,6 +287,7 @@ $('form[data-acao=destino]').onsubmit = async e => {
   e.preventDefault(); const f = e.target;
   await tentar(async () => { await api({ acao: 'destino', ...Object.fromEntries(new FormData(f)) }); f.reset(); await alertas(); });
 };
+$('#zap').onclick = async () => { if (await tentar(() => api({ acao: 'whatsapp' }))) aviso('Enviado! Confira o seu WhatsApp.'); };
 $('#rodar').onclick = () => tentar(async () => { const r = await api({ acao: 'rodar' }); await alertas(); if (r.resultado.erros.length) throw new Error(r.resultado.erros.join(' | ')); });
 </script>
 </body>

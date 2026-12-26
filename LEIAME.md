@@ -24,3 +24,7 @@ Cada busca de voo ou hotel e cada sugestão de destino gasta a cota da SerpApi. 
 - Vitrine (destinos populares e mais baratos): guardada por 24h na tabela `vitrine`; cerca de 2 consultas por dia.
 - O radar de queda de preço consulta só voos (sem hotel nem pacotes de operadora).
 - Cota grátis da SerpApi: 250 consultas/mês. Com 3 destinos acompanhados, radar (~180) + vitrine (~60) usam quase tudo.
+
+## Dicas no WhatsApp (grátis, CallMeBot)
+
+Na Vercel, crie `ADMIN_WHATSAPP` (DDD + número) e `CALLMEBOT_APIKEY` (chave que o bot responde) e publique de novo. O resumo é enviado todo dia junto com o radar.

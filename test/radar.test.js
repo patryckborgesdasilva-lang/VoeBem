@@ -1,4 +1,4 @@
-import { lerDicas } from '../lib/dicas.js';
+import { lerDicas, mensagemDoDia } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { datasDoMes, emQueda, ofertasQueValem, mediana } from '../lib/regras.js';
@@ -75,4 +75,11 @@ test('dicas: preço recente, janela de compra e sem repetir destino', async () =
   ] });
   const { itens } = await lerDicas(db, 'GIG,SDU', hoje);
   assert.deepEqual(itens.map(d => [d.nome, d.preco, d.momento]), [['Na janela', 450, 'agora'], ['Longe', 300, 'antecipado']]);
+});
+
+test('mensagem do dia: lista e anúncio pronto', () => {
+  const t = mensagemDoDia([{ nome: 'Vitória', preco: 332, ida: '2027-02-25', volta: '2027-03-03', companhia: 'LATAM', escopo: 'nacional', momento: 'agora' }], 'Rio de Janeiro', new Date('2026-12-26T12:00:00Z'));
+  assert.match(t, /Vitória: R\$ 332 \(Anuncie agora\)/);
+  assert.match(t, /25\/02\/2027 a 03\/03\/2027/);
+  assert.equal(mensagemDoDia([], 'Rio'), null);
 });
