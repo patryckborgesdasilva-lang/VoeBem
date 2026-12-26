@@ -47,7 +47,7 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.cal b{font-size:11px;color:var(--mu)}
 .cal button,.cal div{min-height:48px;padding:4px 0;border-radius:8px;background:#fff;color:var(--tx);font-size:13px;font-weight:600;border:1px solid var(--bd)}
 .cal div{color:#a9b2a6}.cal small{display:block;font-size:10px;font-weight:700;color:var(--az)}
-.cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}.cal button.marcado{background:var(--az);border-color:var(--az);color:#fff}.cal button.marcado small{color:#fff}
+.cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}.cal .marcado,.cal button.menor.marcado{background:var(--az);border-color:var(--az);color:#fff}.cal .marcado small{color:#fff}
 .cal button:disabled{opacity:.35;cursor:default}
 a.botao{display:block;text-align:center;background:var(--lar);color:#fff;border-radius:10px;padding:14px;margin:12px 0;font-weight:800;text-decoration:none}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
@@ -289,6 +289,7 @@ function grade(mes, precos, aoTocar, marcado) {
     const c = el(preco || data === marcado ? 'button' : 'div', String(dia), data === marcado ? 'marcado' : preco && preco <= menor * 1.05 ? 'menor' : null);
     if (data === marcado) { c.type = 'button'; c.append(el('small', 'ida')); }
     else if (preco) { c.type = 'button'; c.append(el('small', Math.round(preco).toLocaleString('pt-BR'))); c.onclick = () => aoTocar(data, preco); }
+    c.dataset.dia = data;
     g.append(c);
   }
   return caixa;
@@ -322,7 +323,11 @@ function mostrarCalendario(r, mes, soIda) {
     passo.replaceChildren(el('strong', `2. Toque no dia da volta (ida ${br(ida)})`), el('br'), outra);
     if (!voltas.size) return passo.append(el('p', 'Nenhum preço de volta para essa ida. Tente outro dia.'));
     for (const m of [...new Set([ida.slice(0, 7), ...[...voltas.keys()].map(d => d.slice(0, 7))])].sort())
-      passo.append(grade(m, voltas, (volta, preco) => botao(ida, volta, preco), ida));
+      passo.append(grade(m, voltas, (volta, preco) => {
+        // Pinta de verde o período todo, da ida à volta
+        for (const c of passo.querySelectorAll('[data-dia]')) c.classList.toggle('marcado', c.dataset.dia >= ida && c.dataset.dia <= volta);
+        botao(ida, volta, preco);
+      }, ida));
   };
   passoIda();
 }
