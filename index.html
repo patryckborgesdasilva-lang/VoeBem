@@ -2,15 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radar da agência</title>
+<title>Parcelei e Fui · Passagens</title>
+<link rel="icon" href="/jogo/img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap">
 <style>
-:root{--az:#3b1fa8;--az2:#5b34e6;--lar:#ff6b1a;--bg:#f2f3f7;--tx:#1b1b2a;--mu:#6b7080;--bd:#dfe1ea}
+:root{--az:#2f6234;--az2:#3f7d42;--lar:#ff650e;--bg:#fbf8ee;--tx:#09160d;--mu:#5f6b60;--bd:#dce6d3}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
-header{background:linear-gradient(120deg,var(--az),var(--az2));color:#fff;padding:18px 16px 64px}
-header h1{margin:0 auto;max-width:1040px;font-size:21px}header p{margin:4px auto 0;max-width:1040px;opacity:.85}
+body{margin:0;font:15px/1.45 Poppins,system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:linear-gradient(120deg,#245028,var(--az2));color:#fff;border-bottom:6px solid var(--lar);padding:18px 16px 64px}
+.marca{margin:0 auto;max-width:1040px;display:flex;gap:14px;align-items:center}.marca img{width:84px;height:auto;background:#fff;border-radius:16px;padding:7px}.marca h1{margin:0;font-size:22px;line-height:1.2}.marca p{margin:4px 0 0;opacity:.9}
 main{max-width:1040px;margin:-48px auto 40px;padding:0 12px}
-.caixa{background:#fff;border-radius:14px;box-shadow:0 6px 20px rgba(20,10,80,.12);padding:14px}
+.caixa{background:#fff;border-radius:14px;box-shadow:0 6px 20px rgba(20,60,30,.12);padding:14px}
 .campos{display:grid;gap:8px;grid-template-columns:1fr 1fr}
 @media(min-width:760px){.campos{grid-template-columns:1.4fr 1.4fr 1fr 1fr auto;align-items:end}}
 .campos .larga{grid-column:1/-1}@media(min-width:760px){.campos .larga{grid-column:auto}}
@@ -19,15 +21,15 @@ input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:9p
 .tipo{display:flex;gap:16px;margin-bottom:10px}.tipo label{font-size:14px;color:var(--tx)}.tipo input{width:auto;margin:0 6px 0 0}
 button{border:0;border-radius:9px;padding:12px 18px;background:var(--lar);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #escopo{display:flex;gap:8px;margin-top:22px}#escopo button{flex:1;background:#fff;color:var(--az);border:2px solid var(--az2)}#escopo button[aria-pressed=true]{background:var(--az2);color:#fff}
-button.sec{background:#ecebfa;color:var(--az);padding:8px 12px}
+button.sec{background:#e9f3e0;color:var(--az);padding:8px 12px}
 a{color:var(--az2);font-weight:600}
 h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .fila{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px}
-.card{flex:0 0 230px;scroll-snap-align:start;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(20,10,80,.09);display:flex;flex-direction:column}
-.card img,.card .semfoto{width:100%;height:130px;object-fit:cover;background:#d9d6f2}
+.card{flex:0 0 230px;scroll-snap-align:start;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(20,60,30,.09);display:flex;flex-direction:column}
+.card img,.card .semfoto{width:100%;height:130px;object-fit:cover;background:#d8e8cc}
 .card div.corpo{padding:11px;display:flex;flex-direction:column;gap:3px;flex:1}
 .preco{font-size:21px;font-weight:800;color:var(--az);white-space:nowrap}
-.voo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 2px 8px rgba(20,10,80,.07)}
+.voo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 2px 8px rgba(20,60,30,.07)}
 .voo img{width:34px;height:34px}.voo .info{flex:1;min-width:150px}
 .item{border-top:1px solid var(--bd);padding:9px 0;white-space:pre-wrap}
 #msg{position:sticky;top:0;z-index:2;text-align:center;font-weight:600;background:#fff3cd;padding:8px}#msg:empty{display:none}
@@ -37,7 +39,7 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 </head>
 <body>
 <div id="msg" role="status"></div>
-<header><h1>✈️ Radar da agência</h1><p>Passagens saindo de onde você quiser</p></header>
+<header><div class="marca"><img src="/jogo/img/logo.png" alt="Logo Parcelei e Fui"><div><h1>Parcelei e Fui</h1><p>Passagens saindo de onde você quiser ✈️</p></div></div></header>
 <main>
 <div id="login" class="caixa"><form id="f-login"><label>Senha do painel<input type="password" name="senha" required></label><button>Entrar</button></form></div>
 <div id="app" hidden>
@@ -127,7 +129,7 @@ function cards(id, itens) {
     const c = el('article', null, 'card'), corpo = el('div', null, 'corpo');
     if (seguro(d.foto)) { const img = el('img'); img.src = d.foto; img.alt = d.nome; img.loading = 'lazy'; c.append(img); } else c.append(el('div', null, 'semfoto'));
     corpo.append(el('strong', d.nome), el('small', `${br(d.ida)}${d.volta ? ' a ' + br(d.volta) : ''} · ${d.companhia || ''}`),
-      el('span', `👤 ${reais(d.preco)}`, 'preco'), el('span', `👥 ≈ ${reais(d.preco * 2)}`, 'preco'), el('small', '1 pessoa · 2 pessoas (estimado)'));
+      el('span', `👤 ${reais(d.preco)}`, 'preco'), el('span', `👥 aprox. ${reais(d.preco * 2)}`, 'preco'), el('small', '1 pessoa · 2 pessoas (estimado)'));
     const s = site(d.companhia); if (s) corpo.append(s);
     if (seguro(d.link)) corpo.append(link('Ver no Google', d.link));
     if (d.aeroporto && d.ida) {
@@ -160,7 +162,7 @@ function voos({ um, dois }) {
     info.append(el('strong', v.companhia), el('br'), el('small', `Ida ${hora(v.saida)} → ${hora(v.chegada)} · ${v.escalas ? v.escalas + ' escala(s)' : 'direto'}`));
     // Preço do mesmo voo para 2: o consultado, se veio; senão, o dobro marcado como estimativa
     const igual = dois.voos.find(x => x.companhia === v.companhia && x.saida === v.saida && x.chegada === v.chegada);
-    const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), el('span', igual ? `👥 ${reais(igual.preco)}` : `👥 ≈ ${reais(v.preco * 2)}`, 'preco'));
+    const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), el('span', igual ? `👥 ${reais(igual.preco)}` : `👥 aprox. ${reais(v.preco * 2)}`, 'preco'));
     card.append(info, p);
     const s = site(v.companhia); if (s) card.append(s);
     if (seguro(um.link)) card.append(link('Ver no Google Flights', um.link));
