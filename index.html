@@ -26,6 +26,9 @@ button.sec{background:#e9f3e0;color:var(--az);padding:8px 12px}
 a{color:var(--az2);font-weight:600}
 h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .fila{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px}
+.trilho{position:relative}
+.seta{position:absolute;top:50%;transform:translateY(-50%);z-index:1;width:42px;height:42px;padding:0;border-radius:50%;background:#fff;color:var(--az);font-size:28px;line-height:1;box-shadow:0 2px 12px rgba(20,60,30,.3)}
+.seta.ant{left:-6px}.seta.prox{right:-6px}.seta:disabled{display:none}
 .card{flex:0 0 230px;scroll-snap-align:start;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(20,60,30,.09);display:flex;flex-direction:column}
 .card img,.card .semfoto{width:100%;height:130px;object-fit:cover;background:#d8e8cc}
 .card div.corpo{padding:11px;display:flex;flex-direction:column;gap:3px;flex:1}
@@ -61,11 +64,11 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 
 <h2>Destinos em alta para viajar em <select id="mes" style="width:auto"></select></h2>
 <small>Populares no Google saindo de <span class="saindo">Rio de Janeiro</span>. Datas sugeridas pelo Google; em meses distantes, 2º sábado e 7 noites.</small>
-<div class="fila" id="procurados"></div>
+<div class="trilho"><button type="button" class="seta ant" aria-label="Voltar na lista">‹</button><div class="fila" id="procurados"></div><button type="button" class="seta prox" aria-label="Avançar na lista">›</button></div>
 
 <h2>Preços bons agora</h2>
 <small>Os mais baratos saindo de <span class="saindo">Rio de Janeiro</span> nos próximos 6 meses.</small>
-<div class="fila" id="baratos"></div>
+<div class="trilho"><button type="button" class="seta ant" aria-label="Voltar na lista">‹</button><div class="fila" id="baratos"></div><button type="button" class="seta prox" aria-label="Avançar na lista">›</button></div>
 
 <details class="caixa"><summary>Alertas de queda de preço</summary>
   <p><small>Até 3 destinos, verificados todo dia. O alerta começa depois de cerca de 10 leituras.</small></p>
@@ -214,6 +217,16 @@ async function alertas() {
   lista('alertas', d.alertas.filter(a => a.situacao !== 'descartado' && a.tipo === 'voo'), a => a.texto, a => [['Descartar', () => api({ acao: 'situacao', id: a.id, situacao: 'descartado' })]]);
 }
 
+// Setas das listas: andam quase uma tela e somem quando não há para onde ir
+for (const t of document.querySelectorAll('.trilho')) {
+  const fila = t.querySelector('.fila'), ant = t.querySelector('.ant'), prox = t.querySelector('.prox');
+  const atualizar = () => { ant.disabled = fila.scrollLeft < 5; prox.disabled = fila.scrollLeft + fila.clientWidth > fila.scrollWidth - 5; };
+  ant.onclick = () => fila.scrollBy({ left: -fila.clientWidth * .8, behavior: 'smooth' });
+  prox.onclick = () => fila.scrollBy({ left: fila.clientWidth * .8, behavior: 'smooth' });
+  fila.onscroll = atualizar;
+  new MutationObserver(() => { fila.scrollLeft = 0; atualizar(); }).observe(fila, { childList: true });
+  new ResizeObserver(atualizar).observe(fila);
+}
 const trocarTipo = () => { const ida = $('#f-busca').tipo.value === 'ida'; $('#l-volta').hidden = ida; $('#f-busca').volta.required = !ida; };
 for (const r of document.querySelectorAll('input[name=tipo]')) r.onchange = trocarTipo;
 
