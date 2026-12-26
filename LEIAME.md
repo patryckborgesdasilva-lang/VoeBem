@@ -18,3 +18,9 @@
 
 ## Cota
 Cada busca de voo ou hotel e cada sugestão de destino gasta a cota da SerpApi. O botão "Buscar agora" também.
+
+## Vitrine e busca (só passagens)
+- Busca na tela: 2 consultas SerpApi por clique (1 e 2 pessoas).
+- Vitrine (destinos populares e mais baratos): guardada por 24h na tabela `vitrine`; cerca de 2 consultas por dia.
+- O radar de queda de preço consulta só voos (sem hotel nem pacotes de operadora).
+- Cota grátis da SerpApi: 250 consultas/mês. Com 3 destinos acompanhados, radar (~180) + vitrine (~60) usam quase tudo.

@@ -18,3 +18,5 @@ alter table cotacoes enable row level security;
 alter table ofertas enable row level security;
 alter table alertas_radar enable row level security;
 alter table leads enable row level security;
+create table vitrine (chave text primary key, dados jsonb not null, atualizado_em timestamptz not null default now());
+alter table vitrine enable row level security;

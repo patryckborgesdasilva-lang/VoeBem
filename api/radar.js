@@ -1,14 +1,31 @@
 import supabase from '../lib/supabase.js';
 import { autorizado } from '../lib/auth.js';
 import { rodarRadar } from '../lib/radar.js';
-import { buscarInteresse } from '../lib/serpapi.js';
+import { buscarInteresse, listarVoos } from '../lib/serpapi.js';
+import { lerVitrine, mesPadrao } from '../lib/vitrine.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const exige = (c, msg) => { if (!c) { const e = new Error(msg); e.status = 400; throw e; } };
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
+const IATA = /^[A-Z]{3}(,[A-Z]{3}){0,3}$/;
+
 const acoes = {
+  async buscar({ origem, destino, ida, volta }) {
+    const hoje = new Date().toISOString().slice(0, 10);
+    exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino.');
+    exige(DATA.test(ida || '') && ida >= hoje && (!volta || (DATA.test(volta) && volta >= ida)), 'Confira as datas.');
+    // 2 buscas: uma para 1 pessoa e outra para 2
+    const [um, dois] = await Promise.all([1, 2].map(adultos => listarVoos({ origem, destino, ida, volta, adultos })));
+    return { um, dois };
+  },
+  async vitrine({ mes }) {
+    const m = Number(mes) || mesPadrao();
+    exige(Number.isInteger(m) && m >= 1 && m <= 12, 'Mês inválido.');
+    const [procurados, baratos] = await Promise.all([lerVitrine(supabase, 'procurados', m), lerVitrine(supabase, 'baratos', 0)]);
+    return { mes: m, procurados, baratos };
+  },
   async destino({ cidade, aeroporto, mes, noites }) {
     exige(cidade && /^[A-Za-z]{3}$/.test(aeroporto || '') && /^\d{4}-\d{2}$/.test(mes || ''), 'Informe cidade, aeroporto (3 letras) e mês.');
     ok(await supabase.from('destinos').insert({ cidade, aeroporto: aeroporto.toUpperCase(), mes, noites: Number(noites) || 5, aprovado: true }));

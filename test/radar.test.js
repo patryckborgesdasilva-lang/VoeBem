@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { datasDoMes, emQueda, ofertasQueValem, mediana } from '../lib/regras.js';
 import { rodarRadar } from '../lib/radar.js';
 import { bancoFalso } from './falso.js';
+import { lerVitrine } from '../lib/vitrine.js';
+import { listarVoos } from '../lib/serpapi.js';
 
 test('regras', () => {
   assert.equal(mediana([3, 1, 2]), 2);
@@ -18,25 +20,33 @@ test('regras', () => {
   assert.equal(ofertasQueValem({ ...base, ofertas: [{ ...o, validade: '2026-12-01' }] }).length, 0);
 });
 
-test('radar: busca, grava, alerta uma vez e reaproveita hotel', async () => {
+test('radar: busca só voos e alerta queda', async () => {
   let preco = 1500; const chamadas = [];
   globalThis.fetch = async url => {
-    const q = new URL(url).searchParams; chamadas.push(q.get('engine'));
-    return { ok: true, json: async () => q.get('engine') === 'google_flights'
-      ? { best_flights: [{ price: preco, flights: [{ airline: 'Teste' }] }] }
-      : { properties: [{ total_rate: { extracted_lowest: 1500 } }] } };
+    chamadas.push(new URL(url).searchParams.get('engine'));
+    return { ok: true, json: async () => ({ best_flights: [{ price: preco, flights: [{ airline: 'Teste' }] }] }) };
   };
-  const db = bancoFalso({
-    destinos: [{ id: 'd1', cidade: 'Gramado', aeroporto: 'POA', mes: '2027-07', noites: 5, aprovado: true }],
-    ofertas: [{ id: 'o1', operadora: 'X', aeroporto: 'POA', data_ida: '2027-07-10', validade: '2027-03-01', preco_total: 2500 }],
-  });
+  const db = bancoFalso({ destinos: [{ id: 'd1', cidade: 'Gramado', aeroporto: 'POA', mes: '2027-07', noites: 5, aprovado: true }] });
   const dia = n => new Date(Date.UTC(2026, 11, 1 + n, 9));
   const r1 = await rodarRadar(db, dia(0));
-  assert.deepEqual([r1.buscas, r1.alertas, r1.erros.length], [4, 1, 0]);
+  assert.deepEqual([r1.buscas, r1.alertas, r1.erros.length], [2, 0, 0]);
   for (let n = 1; n < 11; n++) await rodarRadar(db, dia(n));
   preco = 1200;
-  const r = await rodarRadar(db, dia(11));
+  await rodarRadar(db, dia(11));
   assert.ok(db.dados.alertas_radar.some(a => a.tipo === 'voo'));
-  assert.equal(r.erros.length, 0);
-  assert.ok(chamadas.filter(c => c === 'google_hotels').length <= 4);
+  assert.ok(chamadas.every(c => c === 'google_flights'));
+});
+
+test('vitrine guarda por 24h e só ida usa type 2', async () => {
+  const urls = [];
+  globalThis.fetch = async url => { urls.push(new URL(url).searchParams); return { ok: true, json: async () => ({
+    destinations: [{ name: 'B', flight_price: 900 }, { name: 'A', flight_price: 300 }], best_flights: [] }) }; };
+  const db = bancoFalso(), agora = new Date('2026-12-26T12:00:00Z');
+  const v = await lerVitrine(db, 'baratos', 0, agora);
+  assert.equal(v.dados[0].nome, 'A');
+  await lerVitrine(db, 'baratos', 0, new Date('2026-12-26T20:00:00Z'));
+  assert.equal(urls.length, 1);
+  await listarVoos({ origem: 'GIG', destino: 'POA', ida: '2027-06-12' });
+  assert.equal(urls[1].get('type'), '2');
+  assert.equal(urls[1].has('return_date'), false);
 });
