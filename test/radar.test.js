@@ -1,3 +1,4 @@
+import { lerCalendario, compararSaidas } from '../lib/calendario.js';
 import { lerDicas, mensagemDoDia } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,4 +83,24 @@ test('mensagem do dia: lista e anúncio pronto', () => {
   assert.match(t, /Vitória: R\$ 332 \(Anuncie agora\)/);
   assert.match(t, /25\/02\/2027 a 03\/03\/2027/);
   assert.equal(mensagemDoDia([], 'Rio'), null);
+});
+
+test('calendário: uma busca por rota, cache de 24h e saídas em ordem de preço', async () => {
+  const original = globalThis.fetch, hoje = new Date('2027-01-10T12:00:00Z');
+  let buscas = 0;
+  globalThis.fetch = async url => {
+    buscas++;
+    const de = new URL(url).searchParams.get('departure_id');
+    return { ok: true, json: async () => ({ prices: [{ outbound_date: '2027-03-05', return_date: '2027-03-12', price: de.length * 100 }, { outbound_date: '2027-04-01', price: 1 }] }) };
+  };
+  try {
+    const db = bancoFalso();
+    const rota = { origem: 'GIG,SDU', destino: 'PEK', mes: '2027-03', noites: 7 };
+    assert.deepEqual((await lerCalendario(db, rota, hoje)).precos, [{ ida: '2027-03-05', volta: '2027-03-12', preco: 700 }]);
+    await lerCalendario(db, rota, hoje);
+    assert.equal(buscas, 1);
+    const { saidas } = await compararSaidas(db, { destino: 'PEK', mes: '2027-03', noites: 7 }, hoje);
+    assert.equal(buscas, 8);
+    assert.equal(saidas[0].preco, 300);
+  } finally { globalThis.fetch = original; }
 });

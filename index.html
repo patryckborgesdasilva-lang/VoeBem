@@ -41,6 +41,13 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .dicas h2{margin:0;padding:12px 14px;background:var(--lar);color:#fff}.dicas>div,.dicas>small,.dicas>p{display:block;padding:10px 14px;margin:0}
 .dica{border-top:1px solid #ffd3b5;display:flex!important;flex-wrap:wrap;gap:8px 12px;align-items:center}.dica .info{flex:1;min-width:190px}
 .selo{display:inline-block;background:var(--lar);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;margin-right:6px}
+.auto{position:absolute;z-index:5;left:0;right:0;background:#fff;border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 24px rgba(20,60,30,.2);max-height:260px;overflow:auto}
+.auto button{display:block;width:100%;text-align:left;background:#fff;color:var(--tx);font-weight:400;font-size:14px;border-radius:0;padding:10px 12px;border-bottom:1px solid #eef3e8}
+.campos label{position:relative}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.cal b{font-size:11px;color:var(--mu)}
+.cal button,.cal div{min-height:48px;padding:4px 0;border-radius:8px;background:#fff;color:var(--tx);font-size:13px;font-weight:600;border:1px solid var(--bd)}
+.cal div{color:#a9b2a6}.cal small{display:block;font-size:10px;font-weight:700;color:var(--az)}
+.cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 #login{max-width:380px;margin:0 auto}#login button{width:100%;margin-top:8px}
 </style>
@@ -53,16 +60,28 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 <div id="app" hidden>
 <form id="f-busca" class="caixa">
   <div class="tipo"><label><input type="radio" name="tipo" value="iv" checked>Ida e volta</label><label><input type="radio" name="tipo" value="ida">Só ida</label></div>
+  <div class="tipo"><label><input type="radio" name="quando" value="dias" checked>Datas exatas</label><label><input type="radio" name="quando" value="mes">📅 Só o mês (calendário)</label></div>
   <div class="campos">
-    <label class="larga">Saindo de<input name="origem" list="aeroportos" value="Rio de Janeiro (GIG,SDU)" required></label>
-    <label class="larga">Para<input name="destino" list="aeroportos" placeholder="Cidade ou código, ex.: POA" required></label>
-    <label>Ida<input type="date" name="ida" required></label>
-    <label id="l-volta">Volta<input type="date" name="volta" required></label>
+    <label class="larga">Saindo de<input name="origem" data-auto autocomplete="off" value="Rio de Janeiro (GIG,SDU)" required></label>
+    <label class="larga">Para<input name="destino" data-auto autocomplete="off" placeholder="País, cidade ou aeroporto" required></label>
+    <label class="d">Ida<input type="date" name="ida" required></label>
+    <label class="d" id="l-volta">Volta<input type="date" name="volta" required></label>
+    <label class="m" hidden>Mês<select name="mes" class="mes12"></select></label>
+    <label class="m" hidden id="l-noites">Noites<input type="number" name="noites" value="7" min="1" max="30"></label>
     <button class="larga">Buscar</button>
   </div>
 </form>
-<datalist id="aeroportos"></datalist>
 <section id="resultado"></section>
+<form id="f-saidas" class="caixa" style="margin-top:14px">
+  <b>🌍 De onde sai mais barato?</b><br><small>Escolha o destino e compare 8 cidades do Brasil. Usa até 8 buscas do plano.</small>
+  <div class="campos" style="margin-top:8px">
+    <label class="larga">Quero ir para<input name="destino" data-auto autocomplete="off" placeholder="País, cidade ou aeroporto" required></label>
+    <label>Mês<select name="mes" class="mes12"></select></label>
+    <label>Noites (0 = só ida)<input type="number" name="noites" value="7" min="0" max="30"></label>
+    <button class="larga">Comparar</button>
+  </div>
+  <div id="saidas"></div>
+</form>
 
 <section class="dicas" aria-label="Dicas de venda">
   <h2>🔥 Dicas de venda de hoje</h2>
@@ -114,19 +133,65 @@ const ESTADOS = ['Acre (RBR)', 'Alagoas (MCZ)', 'Amapá (MCP)', 'Amazonas (MAO)'
   'Goiás (GYN)', 'Maranhão (SLZ,IMP)', 'Mato Grosso (CGB)', 'Mato Grosso do Sul (CGR)', 'Minas Gerais (CNF,UDI)', 'Pará (BEL,STM)', 'Paraíba (JPA,CPV)', 'Paraná (CWB,IGU,LDB,MGF)',
   'Pernambuco (REC)', 'Piauí (THE)', 'Estado do Rio de Janeiro (GIG,SDU)', 'Rio Grande do Norte (NAT)', 'Rio Grande do Sul (POA,CXJ)', 'Rondônia (PVH)', 'Roraima (BVB)',
   'Santa Catarina (FLN,NVT,JOI,XAP)', 'Estado de São Paulo (GRU,CGH,VCP)', 'Sergipe (AJU)', 'Tocantins (PMW)'];
-for (const c of [...CIDADES, ...ESTADOS]) { const o = el('option'); o.value = c; $('#aeroportos').append(o); }
-// Aceita código, cidade ou estado, com ou sem acento
+// Aceita código, país, cidade ou estado, com ou sem acento
 const limpo = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^estado d[eo] /, '').trim();
+// Nomes em português e principais aeroportos de cada país
+const MUNDO = ['China (PEK,PVG,CAN,PKX)', 'Japão (HND,NRT,KIX)', 'Estados Unidos (MIA,JFK,MCO,LAX)', 'Portugal (LIS,OPO)', 'Espanha (MAD,BCN)', 'França (CDG,ORY)',
+  'Itália (FCO,MXP,VCE)', 'Inglaterra / Reino Unido (LHR,LGW)', 'Alemanha (FRA,MUC,BER)', 'Tailândia (BKK,DMK,HKT)', 'Vietnã (SGN,HAN)', 'Argentina (EZE,AEP)', 'Chile (SCL)',
+  'México (MEX,CUN)', 'Canadá (YYZ,YUL,YVR)', 'Emirados Árabes (DXB,AUH)', 'Austrália (SYD,MEL)', 'Coreia do Sul (ICN)', 'Índia (DEL,BOM)', 'Egito (CAI)', 'África do Sul (JNB,CPT)',
+  'Pequim (PEK,PKX)', 'Xangai (PVG,SHA)', 'Cantão / Guangzhou (CAN)', 'Hong Kong (HKG)', 'Tóquio (HND,NRT)', 'Osaka / Quioto (KIX,ITM)', 'Seul (ICN,GMP)', 'Bangkok (BKK,DMK)', 'Bali (DPS)',
+  'Singapura (SIN)', 'Hanói (HAN)', 'Ho Chi Minh (SGN)', 'Dubai (DXB)', 'Doha (DOH)', 'Istambul (IST,SAW)', 'Londres (LHR,LGW,STN)', 'Paris (CDG,ORY)', 'Roma (FCO,CIA)', 'Milão (MXP,LIN)',
+  'Veneza (VCE)', 'Lisboa (LIS)', 'Porto (OPO)', 'Madri (MAD)', 'Barcelona (BCN)', 'Amsterdã (AMS)', 'Berlim (BER)', 'Munique (MUC)', 'Zurique (ZRH)', 'Genebra (GVA)', 'Viena (VIE)',
+  'Praga (PRG)', 'Atenas (ATH)', 'Copenhague (CPH)', 'Estocolmo (ARN)', 'Bruxelas (BRU)', 'Varsóvia (WAW)', 'Budapeste (BUD)', 'Dublin (DUB)', 'Moscou (SVO,DME)', 'Cidade do Cabo (CPT)',
+  'Joanesburgo (JNB)', 'Marraquexe (RAK)', 'Nova York (JFK,EWR,LGA)', 'Miami (MIA)', 'Orlando (MCO)', 'Cidade do México (MEX)', 'Cancún (CUN)', 'Havana (HAV)', 'Punta Cana (PUJ)',
+  'Bogotá (BOG)', 'Cartagena (CTG)', 'Lima (LIM)', 'Cusco (CUZ)', 'Assunção (ASU)'];
 const APELIDOS = new Map();
-for (const item of [...ESTADOS, ...CIDADES]) {
-  const [, nomes, cod] = item.match(/^(.*) \(([A-Z,]+)\)$/);
-  for (const n of nomes.split(' / ')) APELIDOS.set(limpo(n), n === 'Gramado' ? 'POA,CXJ' : cod);
+const OPCOES = [];
+function incluir(rotulo, nomes, codigos) {
+  OPCOES.push({ rotulo, busca: limpo(rotulo) });
+  for (const n of nomes) if (!APELIDOS.has(limpo(n))) APELIDOS.set(limpo(n), n === 'Gramado' ? 'POA,CXJ' : codigos);
 }
+for (const item of [...CIDADES, ...MUNDO, ...ESTADOS]) {
+  const [, nomes, cod] = item.match(/^(.*) \(([A-Z,]+)\)$/);
+  if (!OPCOES.some(o => o.busca === limpo(item))) incluir(item, nomes.split(' / '), cod);
+}
+// Todos os aeroportos do mundo com voo regular
+fetch('/aeroportos.json').then(r => r.json()).then(lista => {
+  const nomes = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
+  const paises = new Map();
+  for (const [cod, cidade, iso, aeroporto, grande] of lista) {
+    const pais = nomes.of(iso);
+    if (!paises.has(pais)) paises.set(pais, []);
+    paises.get(pais).push(cod);
+    OPCOES.push({ rotulo: `${cidade}, ${pais} · ${aeroporto} (${cod})`, busca: limpo(`${cidade} ${pais} ${aeroporto} ${cod}`), grande });
+    if (!APELIDOS.has(limpo(cidade))) APELIDOS.set(limpo(cidade), cod);
+  }
+  // Países fora da lista acima: até 4 aeroportos, os maiores primeiro
+  for (const [pais, cods] of paises) if (!APELIDOS.has(limpo(pais))) incluir(`${pais} (${cods.slice(0, 4)})`, [pais], cods.slice(0, 4).join());
+}).catch(() => aviso('Não carreguei a lista completa de aeroportos. Atualize a página.'));
 const codigo = t => {
   const m = t.match(/\(([A-Z,]+)\)/);
   if (m) return m[1];
   return APELIDOS.get(limpo(t)) || (/^[a-z]{3}(,[a-z]{3})*$/i.test(t.trim()) ? t.trim().toUpperCase() : '');
 };
+// Sugestões ao digitar
+for (const campo of document.querySelectorAll('[data-auto]')) {
+  const caixa = el('div', null, 'auto'); caixa.hidden = true; campo.after(caixa);
+  campo.addEventListener('input', () => {
+    const t = limpo(campo.value);
+    const achou = t.length < 2 ? [] : OPCOES.filter(o => o.busca.includes(t))
+      .sort((a, b) => b.busca.startsWith(t) - a.busca.startsWith(t)).slice(0, 8);
+    caixa.replaceChildren(...achou.map(o => {
+      const b = el('button', o.rotulo); b.type = 'button';
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = e => { e.preventDefault(); campo.value = o.rotulo; caixa.hidden = true; campo.dispatchEvent(new Event('change')); };
+      return b;
+    }));
+    caixa.hidden = !achou.length;
+  });
+  campo.addEventListener('focus', () => campo.select());
+  campo.addEventListener('blur', () => { caixa.hidden = true; });
+}
 
 async function api(body) {
   const r = await fetch('/api/radar', { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + senha, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -176,7 +241,7 @@ function voos({ um, dois }) {
     const card = el('div', null, 'voo'), info = el('div', null, 'info');
     if (seguro(v.logo)) { const i = el('img'); i.src = v.logo; i.alt = ''; card.append(i); }
     const hora = t => t ? t.slice(11, 16) : '';
-    info.append(el('strong', v.companhia), el('br'), el('small', `Ida ${hora(v.saida)} → ${hora(v.chegada)} · ${v.escalas ? v.escalas + ' escala(s)' : 'direto'}`));
+    info.append(el('strong', v.companhia), el('br'), el('small', `${v.de && v.para ? v.de + ' → ' + v.para + ' · ' : ''}Ida ${hora(v.saida)} → ${hora(v.chegada)} · ${v.escalas ? v.escalas + ' escala(s)' : 'direto'}`));
     // Preço do mesmo voo para 2: o consultado, se veio; senão, o dobro marcado como estimativa
     const igual = dois.voos.find(x => x.companhia === v.companhia && x.saida === v.saida && x.chegada === v.chegada);
     const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), igual ? el('span', `👥 ${reais(igual.preco)}`, 'preco') : estimado(v.preco * 2));
@@ -202,6 +267,46 @@ function mostrarDicas({ atualizado, itens }, origem) {
     };
     linha.append(info, el('span', `👤 ${reais(d.preco)}`, 'preco'), b); alvo.append(linha);
   }
+}
+
+const nomeCurto = v => v.replace(/ [·(].*/, '');
+// Preenche a busca por datas e mostra os voos daquele dia
+function verVoos(origem, destino, p) {
+  const f = $('#f-busca');
+  if (origem) f.origem.value = origem;
+  f.destino.value = destino; f.quando.value = 'dias'; f.tipo.value = p.volta ? 'iv' : 'ida';
+  f.ida.value = p.ida; f.volta.value = p.volta || ''; trocarTipo(); f.requestSubmit(); f.scrollIntoView({ behavior: 'smooth' });
+}
+function mostrarCalendario(r, mes, destino) {
+  const area = $('#resultado'); area.replaceChildren(el('h2', `Preços em ${$('#f-busca').mes.selectedOptions[0].textContent}`));
+  if (!r.precos.length) return area.append(el('p', 'Nenhum preço encontrado para essa rota nesse mês.'));
+  const menor = r.precos.reduce((a, b) => (b.preco < a.preco ? b : a));
+  const resumo = el('div', null, 'voo'), info = el('div', null, 'info');
+  info.append(el('strong', `Mais barato: ida ${br(menor.ida)}${menor.volta ? ', volta ' + br(menor.volta) : ''}`), el('br'), el('small', `${r.origem} → ${r.destino} · por pessoa · toque numa data para ver os voos`));
+  resumo.append(info, el('span', `👤 ${reais(menor.preco)}`, 'preco'), estimado(menor.preco * 2)); area.append(resumo);
+  const grade = el('div', null, 'cal'), [a, m] = mes.split('-').map(Number);
+  for (const d of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']) grade.append(el('b', d));
+  for (let i = new Date(a, m - 1, 1).getDay(); i > 0; i--) grade.append(el('span'));
+  for (let dia = 1; dia <= new Date(a, m, 0).getDate(); dia++) {
+    const p = r.precos.find(x => x.ida === `${mes}-${String(dia).padStart(2, '0')}`);
+    const c = el(p ? 'button' : 'div', String(dia), p && p.preco === menor.preco ? 'menor' : null);
+    if (p) { c.type = 'button'; c.append(el('small', Math.round(p.preco).toLocaleString('pt-BR'))); c.onclick = () => verVoos('', destino, p); }
+    grade.append(c);
+  }
+  area.append(grade);
+  if (seguro(r.link)) area.append(link('Ver calendário no Google Flights', r.link));
+}
+function mostrarSaidas({ saidas, semResposta }, destino) {
+  const alvo = $('#saidas'); alvo.replaceChildren();
+  if (!saidas.length) return alvo.append(el('p', 'Nenhum preço encontrado para esse destino nesse mês.'));
+  for (const s of saidas) {
+    const linha = el('div', null, 'voo'), info = el('div', null, 'info');
+    info.append(el('strong', `${s.cidade} → ${nomeCurto(destino)}`), el('br'), el('small', `${s.origem} → ${s.destino} · ${br(s.ida)}${s.volta ? ' a ' + br(s.volta) : ''}`));
+    const b = el('button', 'Ver voos', 'sec'); b.type = 'button';
+    b.onclick = () => verVoos(`${s.cidade} (${s.origem})`, destino, s);
+    linha.append(info, el('span', `👤 ${reais(s.preco)}`, 'preco'), b); alvo.append(linha);
+  }
+  if (semResposta) alvo.append(el('small', `${semResposta} cidade(s) sem preço nessa consulta.`));
 }
 
 let escopo = 'nacional', pedido = 0;
@@ -257,8 +362,24 @@ for (const t of document.querySelectorAll('.trilho')) {
   new MutationObserver(() => { fila.scrollLeft = 0; atualizar(); }).observe(fila, { childList: true });
   new ResizeObserver(atualizar).observe(fila);
 }
-const trocarTipo = () => { const ida = $('#f-busca').tipo.value === 'ida'; $('#l-volta').hidden = ida; $('#f-busca').volta.required = !ida; };
-for (const r of document.querySelectorAll('input[name=tipo]')) r.onchange = trocarTipo;
+const trocarTipo = () => {
+  const f = $('#f-busca'), ida = f.tipo.value === 'ida', porMes = f.quando.value === 'mes';
+  for (const e of f.querySelectorAll('.d')) e.hidden = porMes;
+  for (const e of f.querySelectorAll('.m')) e.hidden = !porMes;
+  $('#l-volta').hidden = porMes || ida; $('#l-noites').hidden = !porMes || ida;
+  f.ida.required = !porMes; f.volta.required = !porMes && !ida;
+};
+for (const r of document.querySelectorAll('input[name=tipo],input[name=quando]')) r.onchange = trocarTipo;
+// Próximos 12 meses para o calendário e a comparação
+for (const sel of document.querySelectorAll('.mes12')) {
+  const agora = new Date();
+  for (let n = 0; n < 12; n++) {
+    const d = new Date(agora.getFullYear(), agora.getMonth() + n, 1);
+    const o = el('option', d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
+    o.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; sel.append(o);
+  }
+  sel.selectedIndex = 3;
+}
 
 // Mês atual e os 10 seguintes
 const hoje = new Date();
@@ -279,9 +400,22 @@ $('#f-busca').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
   const origem = codigo(f.origem.value), destino = codigo(f.destino.value);
-  if (!origem || !destino) return aviso('Escolha a origem e o destino na lista (cidade ou estado).');
+  if (!origem || !destino) return aviso('Escolha a origem e o destino nas sugestões.');
+  if (f.quando.value === 'mes') {
+    const mes = f.mes.value, para = f.destino.value;
+    const c = await tentar(() => api({ acao: 'calendario', origem, destino, mes, noites: f.tipo.value === 'ida' ? 0 : Number(f.noites.value) }));
+    if (c) mostrarCalendario(c.resultado, mes, para);
+    return;
+  }
   const r = await tentar(() => api({ acao: 'buscar', origem, destino, ida: f.ida.value, volta: f.tipo.value === 'ida' ? '' : f.volta.value }));
   if (r) voos(r.resultado);
+};
+$('#f-saidas').onsubmit = async e => {
+  e.preventDefault(); const f = e.target, para = f.destino.value, destino = codigo(para);
+  if (!destino) return aviso('Escolha o destino nas sugestões.');
+  $('#saidas').replaceChildren(el('small', 'Comparando as cidades…'));
+  const r = await tentar(() => api({ acao: 'saidas', destino, mes: f.mes.value, noites: Number(f.noites.value) }));
+  if (r) mostrarSaidas(r.resultado, para); else $('#saidas').replaceChildren();
 };
 $('form[data-acao=destino]').onsubmit = async e => {
   e.preventDefault(); const f = e.target;

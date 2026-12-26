@@ -5,6 +5,7 @@ import { buscarInteresse, listarVoos } from '../lib/serpapi.js';
 import { lerVitrine, mesPadrao } from '../lib/vitrine.js';
 import { enviarWhatsApp } from '../lib/whatsapp.js';
 import { lerDicas, enviarDicas, textoAnuncio } from '../lib/dicas.js';
+import { lerCalendario, compararSaidas, periodo } from '../lib/calendario.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -13,7 +14,22 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 const IATA = /^[A-Z]{3}(,[A-Z]{3}){0,3}$/;
 
+const mesValido = (mes, noites) => {
+  exige(/^\d{4}-(0[1-9]|1[0-2])$/.test(mes || '') && periodo(mes) && new Date(`${mes}-01`) - Date.now() < 366 * 864e5, 'Escolha um mês dos próximos 12.');
+  exige(Number.isInteger(noites) && noites >= 0 && noites <= 30, 'Use de 1 a 30 noites.');
+};
+
 const acoes = {
+  async calendario({ origem, destino, mes, noites }) {
+    exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino na lista.');
+    mesValido(mes, Number(noites));
+    return lerCalendario(supabase, { origem, destino, mes, noites: Number(noites) });
+  },
+  async saidas({ destino, mes, noites }) {
+    exige(IATA.test(destino || ''), 'Escolha o destino na lista.');
+    mesValido(mes, Number(noites));
+    return compararSaidas(supabase, { destino, mes, noites: Number(noites) });
+  },
   async buscar({ origem, destino, ida, volta }) {
     const hoje = new Date().toISOString().slice(0, 10);
     exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino.');

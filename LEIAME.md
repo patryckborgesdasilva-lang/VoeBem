@@ -28,3 +28,8 @@ Cada busca de voo ou hotel e cada sugestão de destino gasta a cota da SerpApi. 
 ## Dicas no WhatsApp (grátis, CallMeBot)
 
 Na Vercel, crie `ADMIN_WHATSAPP` (DDD + número) e `CALLMEBOT_APIKEY` (chave que o bot responde) e publique de novo. O resumo é enviado todo dia junto com o radar.
+
+## Calendário e comparação de saídas
+
+- Calendário (`google_flights_calendar`): 1 busca por rota e mês. Comparação de saídas: até 8 buscas. Tudo com cache de 24h.
+- `aeroportos.json`: aeroportos com voo regular, gerado do OurAirports (domínio público).
