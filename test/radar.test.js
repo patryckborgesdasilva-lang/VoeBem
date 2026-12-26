@@ -40,12 +40,17 @@ test('radar: busca só voos e alerta queda', async () => {
 test('vitrine guarda por 24h e só ida usa type 2', async () => {
   const urls = [];
   globalThis.fetch = async url => { urls.push(new URL(url).searchParams); return { ok: true, json: async () => ({
-    destinations: [{ name: 'B', flight_price: 900 }, { name: 'A', flight_price: 300 }], best_flights: [] }) }; };
+    destinations: [{ name: 'B', country: 'Brasil', flight_price: 900 }, { name: 'A', country: 'Brasil', flight_price: 300 }, { name: 'C', country: 'Peru', flight_price: 100 }], best_flights: [] }) }; };
   const db = bancoFalso(), agora = new Date('2026-12-26T12:00:00Z');
-  const v = await lerVitrine(db, 'baratos', 0, agora);
+  const v = await lerVitrine(db, 'baratos', 0, {}, agora);
   assert.equal(v.dados[0].nome, 'A');
-  await lerVitrine(db, 'baratos', 0, new Date('2026-12-26T20:00:00Z'));
+  await lerVitrine(db, 'baratos', 0, {}, new Date('2026-12-26T20:00:00Z'));
   assert.equal(urls.length, 1);
+  assert.equal(urls[0].get('arrival_area_id'), '/m/015fr');
+  const fora = await lerVitrine(db, 'baratos', 0, { origem: 'REC', escopo: 'internacional' }, agora);
+  assert.deepEqual(fora.dados.map(d => d.nome), ['C']);
+  assert.equal(urls[1].get('departure_id'), 'REC');
+  urls.splice(1, 1);
   await listarVoos({ origem: 'GIG', destino: 'POA', ida: '2027-06-12' });
   assert.equal(urls[1].get('type'), '2');
   assert.equal(urls[1].has('return_date'), false);

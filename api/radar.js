@@ -20,10 +20,12 @@ const acoes = {
     const [um, dois] = await Promise.all([1, 2].map(adultos => listarVoos({ origem, destino, ida, volta, adultos })));
     return { um, dois };
   },
-  async vitrine({ mes }) {
+  async vitrine({ mes, origem = process.env.ORIGEM || 'GIG,SDU', escopo = 'nacional' }) {
     const m = Number(mes) || mesPadrao();
     exige(Number.isInteger(m) && m >= 1 && m <= 12, 'Mês inválido.');
-    const [procurados, baratos] = await Promise.all([lerVitrine(supabase, 'procurados', m), lerVitrine(supabase, 'baratos', 0)]);
+    exige(IATA.test(origem), 'Escolha uma origem da lista.');
+    exige(['nacional', 'internacional'].includes(escopo), 'Tipo de viagem inválido.');
+    const [procurados, baratos] = await Promise.all([lerVitrine(supabase, 'procurados', m, { origem, escopo }), lerVitrine(supabase, 'baratos', 0, { origem, escopo })]);
     return { mes: m, procurados, baratos };
   },
   async destino({ cidade, aeroporto, mes, noites }) {
