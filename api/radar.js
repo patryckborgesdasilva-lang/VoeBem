@@ -3,6 +3,7 @@ import { autorizado } from '../lib/auth.js';
 import { rodarRadar } from '../lib/radar.js';
 import { buscarInteresse, listarVoos } from '../lib/serpapi.js';
 import { lerVitrine, mesPadrao } from '../lib/vitrine.js';
+import { lerDicas } from '../lib/dicas.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -29,7 +30,8 @@ const acoes = {
     const [procurados, baratos] = (await Promise.allSettled([
       lerVitrine(supabase, 'procurados', m, { origem, escopo }), lerVitrine(supabase, 'baratos', 0, { origem, escopo }),
     ])).map(r => r.status === 'fulfilled' ? r.value : (console.error(r.reason), { dados: [], erro: r.reason.message }));
-    return { mes: m, procurados, baratos };
+    const dicas = await lerDicas(supabase, origem).catch(e => (console.error(e), { atualizado: null, itens: [] }));
+    return { mes: m, procurados, baratos, dicas };
   },
   async destino({ cidade, aeroporto, mes, noites }) {
     exige(cidade && /^[A-Za-z]{3}$/.test(aeroporto || '') && /^\d{4}-\d{2}$/.test(mes || ''), 'Informe cidade, aeroporto (3 letras) e mês.');

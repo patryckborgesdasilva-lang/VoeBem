@@ -1,3 +1,4 @@
+import { lerDicas } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { datasDoMes, emQueda, ofertasQueValem, mediana } from '../lib/regras.js';
@@ -61,4 +62,17 @@ test('meses além de 5 usam datas fixas', () => {
   assert.equal(datasDeReferencia(5, hoje), undefined);
   assert.equal(datasDeReferencia(12, hoje), undefined);
   assert.deepEqual(datasDeReferencia(6, hoje), { ida: '2027-06-12', volta: '2027-06-19' });
+});
+
+test('dicas: preço recente, janela de compra e sem repetir destino', async () => {
+  const hoje = new Date('2027-01-01T12:00:00Z');
+  const item = (nome, preco, ida) => ({ nome, preco, ida, volta: ida, companhia: 'Gol' });
+  const db = bancoFalso({ vitrine: [
+    { chave: 'baratos|0|GIG,SDU|nacional', atualizado_em: '2027-01-01T09:00:00Z', dados: [item('Longe', 300, '2027-05-01'), item('Na janela', 500, '2027-02-10'), item('Passou', 100, '2026-12-01')] },
+    { chave: 'procurados|4|GIG,SDU|nacional', atualizado_em: '2027-01-01T09:00:00Z', dados: [item('Na janela', 450, '2027-02-11')] },
+    { chave: 'baratos|0|GRU|nacional', atualizado_em: '2027-01-01T09:00:00Z', dados: [item('Outra origem', 50, '2027-02-10')] },
+    { chave: 'baratos|0|GIG,SDU|internacional', atualizado_em: '2026-12-20T09:00:00Z', dados: [item('Velho', 900, '2027-05-01')] },
+  ] });
+  const { itens } = await lerDicas(db, 'GIG,SDU', hoje);
+  assert.deepEqual(itens.map(d => [d.nome, d.preco, d.momento]), [['Na janela', 450, 'agora'], ['Longe', 300, 'antecipado']]);
 });

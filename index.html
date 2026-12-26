@@ -37,6 +37,10 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .voo img{width:34px;height:34px}.voo .info{flex:1;min-width:150px}
 .item{border-top:1px solid var(--bd);padding:9px 0;white-space:pre-wrap}
 #msg{position:sticky;top:0;z-index:2;text-align:center;font-weight:600;background:#fff3cd;padding:8px}#msg:empty{display:none}
+.dicas{margin-top:22px;background:#fff4ec;border:3px solid var(--lar);border-radius:14px;overflow:hidden}
+.dicas h2{margin:0;padding:12px 14px;background:var(--lar);color:#fff}.dicas>div,.dicas>small,.dicas>p{display:block;padding:10px 14px;margin:0}
+.dica{border-top:1px solid #ffd3b5;display:flex!important;flex-wrap:wrap;gap:8px 12px;align-items:center}.dica .info{flex:1;min-width:190px}
+.selo{display:inline-block;background:var(--lar);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;margin-right:6px}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 #login{max-width:380px;margin:0 auto}#login button{width:100%;margin-top:8px}
 </style>
@@ -59,6 +63,13 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 </form>
 <datalist id="aeroportos"></datalist>
 <section id="resultado"></section>
+
+<section class="dicas" aria-label="Dicas de venda">
+  <h2>🔥 Dicas de venda de hoje</h2>
+  <small id="quando"></small>
+  <div id="dicas"></div>
+  <p><small><b>Antes de postar:</b> confirme o preço no site da companhia, mostre o valor total (com taxa de embarque e a sua taxa de serviço), informe bagagem e regras de remarcação e avise que está sujeito a disponibilidade.</small></p>
+</section>
 
 <div id="escopo" role="group" aria-label="Tipo de viagem"><button type="button" data-escopo="nacional" aria-pressed="true">🏖️ Nacionais</button><button type="button" data-escopo="internacional" aria-pressed="false">🌎 Internacionais</button></div>
 
@@ -175,6 +186,27 @@ function voos({ um, dois }) {
   }
 }
 
+const SELOS = { agora: ['Anuncie agora', 'na melhor janela de compra'], antecipado: ['Vá divulgando', 'ainda há tempo para planejar'], urgente: ['Última hora', 'viagem muito próxima'] };
+function textoAnuncio(d, origem) {
+  const bagagem = d.escopo === 'nacional' && /^(gol|latam|azul)$/i.test(d.companhia || '') ? 'Mala de mão inclusa.' : 'Consulte a bagagem incluída.';
+  return `✈️ ${origem} → ${d.nome}, ${br(d.ida)} a ${br(d.volta)}\nA partir de ${reais(d.preco)} por pessoa, ida e volta (${d.companhia})\n${bagagem} Preço consultado em ${new Date().toLocaleDateString('pt-BR')}, sujeito a disponibilidade.\nChama no direct!`;
+}
+function mostrarDicas({ atualizado, itens }, origem) {
+  const alvo = $('#dicas'); alvo.replaceChildren();
+  $('#quando').textContent = atualizado ? `Saindo de ${origem} · preços de ${new Date(atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · seleção automática, atualizada todo dia` : '';
+  if (!itens.length) return alvo.append(el('small', 'Sem preços recentes para sugerir agora.'));
+  for (const d of itens) {
+    const linha = el('div', null, 'dica'), info = el('div', null, 'info'), [selo, motivo] = SELOS[d.momento];
+    info.append(el('span', selo, 'selo'), el('strong', d.nome), el('br'), el('small', `${br(d.ida)} a ${br(d.volta)} · ${d.companhia} · ${motivo}`));
+    const b = el('button', 'Copiar anúncio', 'sec'); b.type = 'button';
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(textoAnuncio(d, origem)); b.textContent = 'Copiado ✓'; }
+      catch { aviso('Não consegui copiar. Tente em outro navegador.'); }
+    };
+    linha.append(info, el('span', `👤 ${reais(d.preco)}`, 'preco'), b); alvo.append(linha);
+  }
+}
+
 let escopo = 'nacional', pedido = 0;
 async function vitrine() {
   const campo = $('#f-busca').origem.value, origem = codigo(campo), n = ++pedido;
@@ -188,6 +220,7 @@ async function vitrine() {
       if (resultado[id].erro) $('#' + id).replaceChildren(el('small', 'Não consegui buscar esta lista: ' + resultado[id].erro));
       else cards(id, resultado[id].dados);
     }
+    mostrarDicas(resultado.dicas, campo.replace(/ \(.*/, ''));
     aviso('');
   } catch (e) {
     if (n !== pedido) return;
