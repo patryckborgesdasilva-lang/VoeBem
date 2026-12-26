@@ -22,6 +22,7 @@ input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:9p
 button{border:0;border-radius:9px;padding:12px 18px;background:var(--lar);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #escopo{display:flex;gap:8px;margin-top:22px}#escopo button{flex:1;background:#fff;color:var(--az);border:2px solid var(--az2)}#escopo button[aria-pressed=true]{background:var(--az2);color:#fff}
 button.sec{background:#e9f3e0;color:var(--az);padding:8px 12px}
+.aprox{font-size:12px;font-weight:600;color:var(--mu)}
 a{color:var(--az2);font-weight:600}
 h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .fila{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px}
@@ -84,6 +85,7 @@ const br = d => d ? d.slice(0, 10).split('-').reverse().join('/') : '';
 const aviso = t => { $('#msg').textContent = t; };
 // Sempre textContent: nada vindo de fora vira HTML
 const el = (tag, texto, classe) => { const n = document.createElement(tag); if (texto != null) n.textContent = texto; if (classe) n.className = classe; return n; };
+const estimado = v => { const n = el('span', '👥 ', 'preco'); n.append(el('span', 'aprox. ', 'aprox'), reais(v)); return n; };
 const seguro = u => typeof u === 'string' && u.startsWith('https://') ? u : null;
 const link = (texto, url) => { const a = el('a', texto); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
 const SITES = [[/gol/i, 'https://www.voegol.com.br'], [/latam/i, 'https://www.latamairlines.com/br/pt'], [/azul/i, 'https://www.voeazul.com.br'],
@@ -129,7 +131,7 @@ function cards(id, itens) {
     const c = el('article', null, 'card'), corpo = el('div', null, 'corpo');
     if (seguro(d.foto)) { const img = el('img'); img.src = d.foto; img.alt = d.nome; img.loading = 'lazy'; c.append(img); } else c.append(el('div', null, 'semfoto'));
     corpo.append(el('strong', d.nome), el('small', `${br(d.ida)}${d.volta ? ' a ' + br(d.volta) : ''} · ${d.companhia || ''}`),
-      el('span', `👤 ${reais(d.preco)}`, 'preco'), el('span', `👥 aprox. ${reais(d.preco * 2)}`, 'preco'), el('small', '1 pessoa · 2 pessoas (estimado)'));
+      el('span', `👤 ${reais(d.preco)}`, 'preco'), estimado(d.preco * 2), el('small', '1 pessoa · 2 pessoas (estimado)'));
     const s = site(d.companhia); if (s) corpo.append(s);
     if (seguro(d.link)) corpo.append(link('Ver no Google', d.link));
     if (d.aeroporto && d.ida) {
@@ -162,7 +164,7 @@ function voos({ um, dois }) {
     info.append(el('strong', v.companhia), el('br'), el('small', `Ida ${hora(v.saida)} → ${hora(v.chegada)} · ${v.escalas ? v.escalas + ' escala(s)' : 'direto'}`));
     // Preço do mesmo voo para 2: o consultado, se veio; senão, o dobro marcado como estimativa
     const igual = dois.voos.find(x => x.companhia === v.companhia && x.saida === v.saida && x.chegada === v.chegada);
-    const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), el('span', igual ? `👥 ${reais(igual.preco)}` : `👥 aprox. ${reais(v.preco * 2)}`, 'preco'));
+    const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), igual ? el('span', `👥 ${reais(igual.preco)}`, 'preco') : estimado(v.preco * 2));
     card.append(info, p);
     const s = site(v.companhia); if (s) card.append(s);
     if (seguro(um.link)) card.append(link('Ver no Google Flights', um.link));
