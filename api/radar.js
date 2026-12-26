@@ -25,7 +25,10 @@ const acoes = {
     exige(Number.isInteger(m) && m >= 1 && m <= 12, 'Mês inválido.');
     exige(IATA.test(origem), 'Escolha uma origem da lista.');
     exige(['nacional', 'internacional'].includes(escopo), 'Tipo de viagem inválido.');
-    const [procurados, baratos] = await Promise.all([lerVitrine(supabase, 'procurados', m, { origem, escopo }), lerVitrine(supabase, 'baratos', 0, { origem, escopo })]);
+    // Uma lista com erro não derruba a outra
+    const [procurados, baratos] = (await Promise.allSettled([
+      lerVitrine(supabase, 'procurados', m, { origem, escopo }), lerVitrine(supabase, 'baratos', 0, { origem, escopo }),
+    ])).map(r => r.status === 'fulfilled' ? r.value : (console.error(r.reason), { dados: [], erro: r.reason.message }));
     return { mes: m, procurados, baratos };
   },
   async destino({ cidade, aeroporto, mes, noites }) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { datasDoMes, emQueda, ofertasQueValem, mediana } from '../lib/regras.js';
 import { rodarRadar } from '../lib/radar.js';
 import { bancoFalso } from './falso.js';
-import { lerVitrine } from '../lib/vitrine.js';
+import { lerVitrine, datasDeReferencia } from '../lib/vitrine.js';
 import { listarVoos } from '../lib/serpapi.js';
 
 test('regras', () => {
@@ -54,4 +54,11 @@ test('vitrine guarda por 24h e só ida usa type 2', async () => {
   await listarVoos({ origem: 'GIG', destino: 'POA', ida: '2027-06-12' });
   assert.equal(urls[1].get('type'), '2');
   assert.equal(urls[1].has('return_date'), false);
+});
+
+test('meses além de 5 usam datas fixas', () => {
+  const hoje = new Date('2026-12-26T12:00:00Z');
+  assert.equal(datasDeReferencia(5, hoje), undefined);
+  assert.equal(datasDeReferencia(12, hoje), undefined);
+  assert.deepEqual(datasDeReferencia(6, hoje), { ida: '2027-06-12', volta: '2027-06-19' });
 });
