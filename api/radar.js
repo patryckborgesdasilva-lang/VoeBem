@@ -20,10 +20,11 @@ const mesValido = (mes, noites) => {
 };
 
 const acoes = {
-  async calendario({ origem, destino, mes, noites }) {
+  async calendario({ origem, destino, mes, noites, ida }) {
     exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino na lista.');
     mesValido(mes, Number(noites));
-    return lerCalendario(supabase, { origem, destino, mes, noites: Number(noites) });
+    exige(!ida || (DATA.test(ida) && ida.startsWith(mes) && ida > new Date().toISOString().slice(0, 10)), 'Escolha uma data de ida futura.');
+    return lerCalendario(supabase, { origem, destino, mes, noites: Number(noites), ida });
   },
   async saidas({ destino, mes, noites }) {
     exige(IATA.test(destino || ''), 'Escolha o destino na lista.');

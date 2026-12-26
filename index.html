@@ -47,7 +47,9 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.cal b{font-size:11px;color:var(--mu)}
 .cal button,.cal div{min-height:48px;padding:4px 0;border-radius:8px;background:#fff;color:var(--tx);font-size:13px;font-weight:600;border:1px solid var(--bd)}
 .cal div{color:#a9b2a6}.cal small{display:block;font-size:10px;font-weight:700;color:var(--az)}
-.cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}
+.cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}.cal button.marcado{background:var(--az);border-color:var(--az);color:#fff}.cal button.marcado small{color:#fff}
+.cal button:disabled{opacity:.35;cursor:default}
+a.botao{display:block;text-align:center;background:var(--lar);color:#fff;border-radius:10px;padding:14px;margin:12px 0;font-weight:800;text-decoration:none}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 #login{max-width:380px;margin:0 auto}#login button{width:100%;margin-top:8px}
 </style>
@@ -67,7 +69,6 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
     <label class="d">Ida<input type="date" name="ida" required></label>
     <label class="d" id="l-volta">Volta<input type="date" name="volta" required></label>
     <label class="m" hidden>Mês<select name="mes" class="mes12"></select></label>
-    <label class="m" hidden id="l-noites">Noites<input type="number" name="noites" value="7" min="1" max="30"></label>
     <button class="larga">Buscar</button>
   </div>
 </form>
@@ -77,7 +78,7 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
   <div class="campos" style="margin-top:8px">
     <label class="larga">Quero ir para<input name="destino" data-auto autocomplete="off" placeholder="País, cidade ou aeroporto" required></label>
     <label>Mês<select name="mes" class="mes12"></select></label>
-    <label>Noites (0 = só ida)<input type="number" name="noites" value="7" min="0" max="30"></label>
+    <label>Viagem<select name="noites"><option value="7">Ida e volta (7 dias)</option><option value="0">Só ida</option></select></label>
     <button class="larga">Comparar</button>
   </div>
   <div id="saidas"></div>
@@ -270,31 +271,60 @@ function mostrarDicas({ atualizado, itens }, origem) {
 }
 
 const nomeCurto = v => v.replace(/ [·(].*/, '');
-// Preenche a busca por datas e mostra os voos daquele dia
-function verVoos(origem, destino, p) {
-  const f = $('#f-busca');
-  if (origem) f.origem.value = origem;
-  f.destino.value = destino; f.quando.value = 'dias'; f.tipo.value = p.volta ? 'iv' : 'ida';
-  f.ida.value = p.ida; f.volta.value = p.volta || ''; trocarTipo(); f.requestSubmit(); f.scrollIntoView({ behavior: 'smooth' });
+// Abre o Google Flights com rota e datas preenchidas
+function googleFlights(origem, destino, ida, volta) {
+  const q = `Flights to ${destino.split(',')[0]} from ${origem.split(',')[0]} on ${ida}` + (volta ? ` through ${volta}` : ' one way');
+  return 'https://www.google.com/travel/flights?' + new URLSearchParams({ q, hl: 'pt-BR', gl: 'br', curr: 'BRL' });
 }
-function mostrarCalendario(r, mes, destino) {
-  const area = $('#resultado'); area.replaceChildren(el('h2', `Preços em ${$('#f-busca').mes.selectedOptions[0].textContent}`));
-  if (!r.precos.length) return area.append(el('p', 'Nenhum preço encontrado para essa rota nesse mês.'));
-  const menor = r.precos.reduce((a, b) => (b.preco < a.preco ? b : a));
-  const resumo = el('div', null, 'voo'), info = el('div', null, 'info');
-  info.append(el('strong', `Mais barato: ida ${br(menor.ida)}${menor.volta ? ', volta ' + br(menor.volta) : ''}`), el('br'), el('small', `${r.origem} → ${r.destino} · por pessoa · toque numa data para ver os voos`));
-  resumo.append(info, el('span', `👤 ${reais(menor.preco)}`, 'preco'), estimado(menor.preco * 2)); area.append(resumo);
-  const grade = el('div', null, 'cal'), [a, m] = mes.split('-').map(Number);
-  for (const d of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']) grade.append(el('b', d));
-  for (let i = new Date(a, m - 1, 1).getDay(); i > 0; i--) grade.append(el('span'));
+const iso = (a, m, d) => new Date(Date.UTC(a, m - 1, d)).toISOString().slice(0, 10);
+// Um mês de calendário. Em laranja: até 5% acima do menor preço
+function grade(mes, precos, aoTocar, marcado) {
+  const caixa = el('div'), g = el('div', null, 'cal'), [a, m] = mes.split('-').map(Number);
+  const menor = Math.min(...precos.values());
+  caixa.append(el('h2', new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })), g);
+  for (const d of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']) g.append(el('b', d));
+  for (let i = new Date(a, m - 1, 1).getDay(); i > 0; i--) g.append(el('span'));
   for (let dia = 1; dia <= new Date(a, m, 0).getDate(); dia++) {
-    const p = r.precos.find(x => x.ida === `${mes}-${String(dia).padStart(2, '0')}`);
-    const c = el(p ? 'button' : 'div', String(dia), p && p.preco === menor.preco ? 'menor' : null);
-    if (p) { c.type = 'button'; c.append(el('small', Math.round(p.preco).toLocaleString('pt-BR'))); c.onclick = () => verVoos('', destino, p); }
-    grade.append(c);
+    const data = iso(a, m, dia), preco = precos.get(data);
+    const c = el(preco || data === marcado ? 'button' : 'div', String(dia), data === marcado ? 'marcado' : preco && preco <= menor * 1.05 ? 'menor' : null);
+    if (data === marcado) { c.type = 'button'; c.append(el('small', 'ida')); }
+    else if (preco) { c.type = 'button'; c.append(el('small', Math.round(preco).toLocaleString('pt-BR'))); c.onclick = () => aoTocar(data, preco); }
+    g.append(c);
   }
-  area.append(grade);
-  if (seguro(r.link)) area.append(link('Ver calendário no Google Flights', r.link));
+  return caixa;
+}
+function mostrarCalendario(r, mes, soIda) {
+  const area = $('#resultado'); area.replaceChildren();
+  if (!r.precos.length) return area.append(el('p', 'Nenhum preço encontrado para essa rota nesse mês.'));
+  const passo = el('div'), escolha = el('div');
+  area.append(el('h2', `${r.origem} → ${r.destino}`), passo, escolha);
+  const idas = new Map(r.precos.map(p => [p.ida, p.preco]));
+  const botao = (ida, volta, preco) => {
+    const resumo = el('div', null, 'voo'), info = el('div', null, 'info');
+    info.append(el('strong', `Ida ${br(ida)}${volta ? ' · Volta ' + br(volta) : ''}`), el('br'), el('small', 'Preço por pessoa'));
+    resumo.append(info, el('span', `👤 ${reais(preco)}`, 'preco'), estimado(preco * 2));
+    const a = link('Abrir no Google Flights ✈️', googleFlights(r.origem, r.destino, ida, volta)); a.className = 'botao';
+    escolha.replaceChildren(resumo, a); escolha.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const passoIda = () => {
+    escolha.replaceChildren();
+    passo.replaceChildren(el('strong', '1. Toque no dia da ida'), el('br'), el('small', `Em laranja, os dias mais baratos.${soIda ? '' : ' Valores de referência para ida e volta de 7 dias.'}`),
+      grade(mes, idas, (ida, preco) => soIda ? botao(ida, null, preco) : passoVolta(ida)));
+  };
+  const passoVolta = async ida => {
+    escolha.replaceChildren();
+    passo.replaceChildren(el('small', 'Buscando os preços de volta…'));
+    const res = await tentar(() => api({ acao: 'calendario', origem: r.origem, destino: r.destino, mes, noites: 7, ida }));
+    if (!passo.isConnected) return;
+    if (!res) return passoIda();
+    const voltas = new Map(res.resultado.precos.filter(p => p.volta > ida).map(p => [p.volta, p.preco]));
+    const outra = el('button', 'Trocar a ida', 'sec'); outra.type = 'button'; outra.onclick = passoIda;
+    passo.replaceChildren(el('strong', `2. Toque no dia da volta (ida ${br(ida)})`), el('br'), outra);
+    if (!voltas.size) return passo.append(el('p', 'Nenhum preço de volta para essa ida. Tente outro dia.'));
+    for (const m of [...new Set([ida.slice(0, 7), ...[...voltas.keys()].map(d => d.slice(0, 7))])].sort())
+      passo.append(grade(m, voltas, (volta, preco) => botao(ida, volta, preco), ida));
+  };
+  passoIda();
 }
 function mostrarSaidas({ saidas, semResposta }, destino) {
   const alvo = $('#saidas'); alvo.replaceChildren();
@@ -302,8 +332,7 @@ function mostrarSaidas({ saidas, semResposta }, destino) {
   for (const s of saidas) {
     const linha = el('div', null, 'voo'), info = el('div', null, 'info');
     info.append(el('strong', `${s.cidade} → ${nomeCurto(destino)}`), el('br'), el('small', `${s.origem} → ${s.destino} · ${br(s.ida)}${s.volta ? ' a ' + br(s.volta) : ''}`));
-    const b = el('button', 'Ver voos', 'sec'); b.type = 'button';
-    b.onclick = () => verVoos(`${s.cidade} (${s.origem})`, destino, s);
+    const b = link('Abrir no Google Flights', googleFlights(s.origem, s.destino, s.ida, s.volta));
     linha.append(info, el('span', `👤 ${reais(s.preco)}`, 'preco'), b); alvo.append(linha);
   }
   if (semResposta) alvo.append(el('small', `${semResposta} cidade(s) sem preço nessa consulta.`));
@@ -366,7 +395,7 @@ const trocarTipo = () => {
   const f = $('#f-busca'), ida = f.tipo.value === 'ida', porMes = f.quando.value === 'mes';
   for (const e of f.querySelectorAll('.d')) e.hidden = porMes;
   for (const e of f.querySelectorAll('.m')) e.hidden = !porMes;
-  $('#l-volta').hidden = porMes || ida; $('#l-noites').hidden = !porMes || ida;
+  $('#l-volta').hidden = porMes || ida;
   f.ida.required = !porMes; f.volta.required = !porMes && !ida;
 };
 for (const r of document.querySelectorAll('input[name=tipo],input[name=quando]')) r.onchange = trocarTipo;
@@ -402,9 +431,9 @@ $('#f-busca').onsubmit = async e => {
   const origem = codigo(f.origem.value), destino = codigo(f.destino.value);
   if (!origem || !destino) return aviso('Escolha a origem e o destino nas sugestões.');
   if (f.quando.value === 'mes') {
-    const mes = f.mes.value, para = f.destino.value;
-    const c = await tentar(() => api({ acao: 'calendario', origem, destino, mes, noites: f.tipo.value === 'ida' ? 0 : Number(f.noites.value) }));
-    if (c) mostrarCalendario(c.resultado, mes, para);
+    const mes = f.mes.value, soIda = f.tipo.value === 'ida';
+    const c = await tentar(() => api({ acao: 'calendario', origem, destino, mes, noites: soIda ? 0 : 7 }));
+    if (c) mostrarCalendario(c.resultado, mes, soIda);
     return;
   }
   const r = await tentar(() => api({ acao: 'buscar', origem, destino, ida: f.ida.value, volta: f.tipo.value === 'ida' ? '' : f.volta.value }));

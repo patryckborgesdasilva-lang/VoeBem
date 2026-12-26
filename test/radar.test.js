@@ -104,3 +104,16 @@ test('calendário: uma busca por rota, cache de 24h e saídas em ordem de preço
     assert.equal(saidas[0].preco, 300);
   } finally { globalThis.fetch = original; }
 });
+
+test('calendário de volta: ida fixa e voltas em até 30 dias', async () => {
+  const original = globalThis.fetch;
+  let q;
+  globalThis.fetch = async url => { q = new URL(url).searchParams; return { ok: true, json: async () => ({ prices: [{ outbound_date: '2027-03-02', return_date: '2027-03-09', price: 8471 }] }) }; };
+  try {
+    const r = await lerCalendario(bancoFalso(), { origem: 'GIG', destino: 'PEK', mes: '2027-03', noites: 7, ida: '2027-03-02' }, new Date('2027-01-10T12:00:00Z'));
+    assert.equal(q.get('fixed_outbound_date'), 'true');
+    assert.equal(q.get('round_trip_days'), null);
+    assert.equal(q.get('date_range_end'), '2027-04-01');
+    assert.equal(r.precos[0].volta, '2027-03-09');
+  } finally { globalThis.fetch = original; }
+});
