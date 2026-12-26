@@ -26,7 +26,7 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .card{flex:0 0 230px;scroll-snap-align:start;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(20,10,80,.09);display:flex;flex-direction:column}
 .card img,.card .semfoto{width:100%;height:130px;object-fit:cover;background:#d9d6f2}
 .card div.corpo{padding:11px;display:flex;flex-direction:column;gap:3px;flex:1}
-.preco{font-size:21px;font-weight:800;color:var(--az)}
+.preco{font-size:21px;font-weight:800;color:var(--az);white-space:nowrap}
 .voo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 2px 8px rgba(20,10,80,.07)}
 .voo img{width:34px;height:34px}.voo .info{flex:1;min-width:150px}
 .item{border-top:1px solid var(--bd);padding:9px 0;white-space:pre-wrap}
@@ -54,7 +54,7 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 <datalist id="aeroportos"></datalist>
 <section id="resultado"></section>
 
-<div id="escopo" role="group" aria-label="Tipo de viagem"><button type="button" data-escopo="nacional" aria-pressed="true">🇧🇷 Nacionais</button><button type="button" data-escopo="internacional" aria-pressed="false">🌎 Internacionais</button></div>
+<div id="escopo" role="group" aria-label="Tipo de viagem"><button type="button" data-escopo="nacional" aria-pressed="true">🏖️ Nacionais</button><button type="button" data-escopo="internacional" aria-pressed="false">🌎 Internacionais</button></div>
 
 <h2>Destinos em alta para viajar em <select id="mes" style="width:auto"></select></h2>
 <small>Populares no Google saindo de <span class="saindo">Rio de Janeiro</span>. Datas sugeridas pelo Google.</small>
@@ -127,7 +127,7 @@ function cards(id, itens) {
     const c = el('article', null, 'card'), corpo = el('div', null, 'corpo');
     if (seguro(d.foto)) { const img = el('img'); img.src = d.foto; img.alt = d.nome; img.loading = 'lazy'; c.append(img); } else c.append(el('div', null, 'semfoto'));
     corpo.append(el('strong', d.nome), el('small', `${br(d.ida)}${d.volta ? ' a ' + br(d.volta) : ''} · ${d.companhia || ''}`),
-      el('span', reais(d.preco), 'preco'), el('small', `1 pessoa · 2 pessoas: cerca de ${reais(d.preco * 2)}`));
+      el('span', `👤 ${reais(d.preco)}`, 'preco'), el('span', `👥 ≈ ${reais(d.preco * 2)}`, 'preco'), el('small', '1 pessoa · 2 pessoas (estimado)'));
     const s = site(d.companhia); if (s) corpo.append(s);
     if (seguro(d.link)) corpo.append(link('Ver no Google', d.link));
     if (d.aeroporto && d.ida) {
@@ -149,13 +149,18 @@ function voos({ um, dois }) {
   const nivel = { low: 'Preço baixo para essa rota', typical: 'Preço normal para essa rota', high: 'Preço alto para essa rota' }[um.nivel];
   if (nivel) area.append(el('small', nivel));
   const paraDois = dois.voos[0];
-  if (paraDois) area.append(el('p', `Menor preço para 1 pessoa: ${reais(um.voos[0].preco)} · para 2 pessoas: ${reais(paraDois.preco)}`));
+  const menor = el('div', null, 'voo');
+  menor.append(el('strong', 'Menor preço', 'info'), el('span', `👤 ${reais(um.voos[0].preco)}`, 'preco'));
+  if (paraDois) menor.append(el('span', `👥 ${reais(paraDois.preco)}`, 'preco'));
+  area.append(menor);
   for (const v of um.voos) {
     const card = el('div', null, 'voo'), info = el('div', null, 'info');
     if (seguro(v.logo)) { const i = el('img'); i.src = v.logo; i.alt = ''; card.append(i); }
     const hora = t => t ? t.slice(11, 16) : '';
     info.append(el('strong', v.companhia), el('br'), el('small', `Ida ${hora(v.saida)} → ${hora(v.chegada)} · ${v.escalas ? v.escalas + ' escala(s)' : 'direto'}`));
-    const p = el('div'); p.append(el('span', reais(v.preco), 'preco'), el('br'), el('small', '1 pessoa'));
+    // Preço do mesmo voo para 2: o consultado, se veio; senão, o dobro marcado como estimativa
+    const igual = dois.voos.find(x => x.companhia === v.companhia && x.saida === v.saida && x.chegada === v.chegada);
+    const p = el('div'); p.append(el('span', `👤 ${reais(v.preco)}`, 'preco'), el('br'), el('span', igual ? `👥 ${reais(igual.preco)}` : `👥 ≈ ${reais(v.preco * 2)}`, 'preco'));
     card.append(info, p);
     const s = site(v.companhia); if (s) card.append(s);
     if (seguro(um.link)) card.append(link('Ver no Google Flights', um.link));
