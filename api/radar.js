@@ -6,6 +6,7 @@ import { lerVitrine, mesPadrao } from '../lib/vitrine.js';
 import { enviarWhatsApp } from '../lib/whatsapp.js';
 import { lerDicas, enviarDicas, textoAnuncio } from '../lib/dicas.js';
 import { lerCalendario, compararSaidas, periodo } from '../lib/calendario.js';
+import { carregarRotas, montarRotas } from '../lib/rotas.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -20,6 +21,10 @@ const mesValido = (mes, noites) => {
 };
 
 const acoes = {
+  async rotas({ origem, destino }) {
+    exige(IATA.test(origem || '') && (!destino || IATA.test(destino)), 'Escolha os aeroportos na lista.');
+    return montarRotas(await carregarRotas(), origem.split(','), destino ? destino.split(',') : []);
+  },
   async calendario({ origem, destino, mes, noites, ida }) {
     exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino na lista.');
     mesValido(mes, Number(noites));

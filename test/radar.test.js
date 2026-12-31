@@ -1,4 +1,5 @@
 import { lerCalendario, compararSaidas } from '../lib/calendario.js';
+import { montarRotas } from '../lib/rotas.js';
 import { lerDicas, mensagemDoDia } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,4 +117,14 @@ test('calendário de volta: ida fixa e voltas em até 30 dias', async () => {
     assert.equal(q.get('date_range_end'), '2027-04-01');
     assert.equal(r.precos[0].volta, '2027-03-09');
   } finally { globalThis.fetch = original; }
+});
+
+test('rotas: junta aeroportos da origem e acha 1 conexão', () => {
+  const ap = (iata, routes) => ({ iata, name: iata, city_name: iata, country_code: 'BR', latitude: '1', longitude: '2', routes });
+  const rota = (iata, cia, km) => ({ iata, km, min: 60, carriers: [{ name: cia }] });
+  const base = { GIG: ap('GIG', [rota('DXB', 'Emirates', 100)]), SDU: ap('SDU', [rota('CGH', 'Gol', 10)]), DXB: ap('DXB', [rota('PEK', 'Air China', 50)]), CGH: ap('CGH', []), PEK: ap('PEK', []) };
+  const r = montarRotas(base, ['GIG', 'SDU'], ['PEK']);
+  assert.deepEqual(r.destinos.map(d => d.cod), ['CGH', 'DXB']);
+  assert.deepEqual(r.conexoes.map(c => [c.de, c.via.cod, c.km]), [['GIG', 'DXB', 150]]);
+  assert.equal(montarRotas(base, ['GIG'], ['DXB']).conexoes.length, 0);
 });

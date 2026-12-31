@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parcelei e Fui · Passagens</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
 <link rel="icon" href="/jogo/img/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap">
 <style>
@@ -50,6 +52,7 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}.cal .marcado,.cal button.menor.marcado{background:var(--az);border-color:var(--az);color:#fff}.cal .marcado small{color:#fff}
 .cal button:disabled{opacity:.35;cursor:default}
 a.botao{display:block;text-align:center;background:var(--lar);color:#fff;border-radius:10px;padding:14px;margin:12px 0;font-weight:800;text-decoration:none}
+#mapa{height:420px;border-radius:12px;margin:10px 0;z-index:0}#rotas-lista{max-height:420px;overflow:auto}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 #login{max-width:380px;margin:0 auto}#login button{width:100%;margin-top:8px}
 </style>
@@ -82,6 +85,18 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
     <button class="larga">Comparar</button>
   </div>
   <div id="saidas"></div>
+</form>
+<form id="f-rotas" class="caixa" style="margin-top:14px">
+  <b>🗺️ Mapa de voos diretos</b><br><small>Veja para onde dá para voar sem conexão. Informe o destino para achar caminho com 1 conexão. Não gasta buscas.</small>
+  <div class="campos" style="margin-top:8px">
+    <label class="larga">Saindo de<input name="origem" data-auto autocomplete="off" value="Rio de Janeiro (GIG,SDU)" required></label>
+    <label class="larga">Quero chegar em (opcional)<input name="destino" data-auto autocomplete="off" placeholder="Cidade ou aeroporto"></label>
+    <label class="larga">Companhia<select name="cia"><option value="">Todas</option></select></label>
+    <button class="larga">Ver rotas</button>
+  </div>
+  <div id="mapa" hidden></div>
+  <div id="rotas-info"></div>
+  <div id="rotas-lista"></div>
 </form>
 
 <section class="dicas" aria-label="Dicas de venda">
@@ -450,6 +465,99 @@ $('#f-saidas').onsubmit = async e => {
   $('#saidas').replaceChildren(el('small', 'Comparando as cidades…'));
   const r = await tentar(() => api({ acao: 'saidas', destino, mes: f.mes.value, noites: Number(f.noites.value) }));
   if (r) mostrarSaidas(r.resultado, para); else $('#saidas').replaceChildren();
+};
+// Mapa de rotas diretas
+let mapa, camada, rotas;
+const horas = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+const pais = c => { try { return new Intl.DisplayNames(['pt-BR'], { type: 'region' }).of(c); } catch { return c; } };
+// Linha curva (menor caminho no globo), sem atravessar o mapa na linha de data
+function arco(a, b) {
+  const rad = x => x * Math.PI / 180, graus = x => x * 180 / Math.PI;
+  const v = p => [Math.cos(rad(p.lat)) * Math.cos(rad(p.lon)), Math.cos(rad(p.lat)) * Math.sin(rad(p.lon)), Math.sin(rad(p.lat))];
+  const A = v(a), B = v(b), w = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  if (!w) return [];
+  const pontos = []; let antes = a.lon;
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40, k = Math.sin((1 - t) * w) / Math.sin(w), l = Math.sin(t * w) / Math.sin(w);
+    const [x, y, z] = A.map((n, j) => k * n + l * B[j]);
+    let lon = graus(Math.atan2(y, x)); while (lon - antes > 180) lon -= 360; while (lon - antes < -180) lon += 360;
+    antes = lon; pontos.push([graus(Math.atan2(z, Math.hypot(x, y))), lon]);
+  }
+  return pontos;
+}
+function botoesDestino(d, de) {
+  const area = el('div', null, 'voo');
+  const ver = el('button', 'Ver preços no calendário', 'sec'); ver.type = 'button';
+  ver.onclick = () => {
+    const f = $('#f-busca');
+    f.origem.value = $('#f-rotas').origem.value; f.destino.value = `${d.cidade} (${d.cod})`; f.quando.value = 'mes'; trocarTipo();
+    f.requestSubmit(); f.scrollIntoView({ behavior: 'smooth' });
+  };
+  area.append(ver, link('Google Flights', 'https://www.google.com/travel/flights?' + new URLSearchParams({ q: `Flights to ${d.cod} from ${de}`, hl: 'pt-BR', curr: 'BRL' })));
+  return area;
+}
+function escolher(d) {
+  const info = el('div', null, 'voo'), t = el('div', null, 'info');
+  t.append(el('strong', `${d.cidade}, ${pais(d.pais)} (${d.cod})`), el('br'), el('small', `Direto de ${d.de} · ${horas(d.min)} · ${d.km.toLocaleString('pt-BR')} km · ${d.cias.join(', ')}`));
+  info.append(t); $('#rotas-info').replaceChildren(info, botoesDestino(d, d.de));
+}
+function desenhar(alvos = []) {
+  const cia = $('#f-rotas').cia.value;
+  const lista = rotas.destinos.filter(d => !cia || d.cias.includes(cia));
+  const origem = c => rotas.origens.find(o => o.cod === c);
+  $('#mapa').hidden = false;
+  if (!mapa) {
+    mapa = L.map('mapa', { worldCopyJump: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 10, attribution: '© OpenStreetMap' }).addTo(mapa);
+    camada = L.layerGroup().addTo(mapa);
+  }
+  mapa.invalidateSize(); camada.clearLayers();
+  const limites = rotas.origens.map(o => [o.lat, o.lon]);
+  const bolinha = (pontos, cor, nome, aoTocar) => {
+    const m = L.circleMarker(pontos, { radius: 6, color: '#fff', weight: 2, fillColor: cor, fillOpacity: 1 }).addTo(camada);
+    m.bindTooltip(el('span', nome)); if (aoTocar) m.on('click', aoTocar);
+  };
+  const alvo = lista.find(d => alvos.includes(d.cod));
+  const trechos = $('#rotas-lista'); trechos.replaceChildren();
+  if (alvos.length && !alvo) {
+    const caminhos = rotas.conexoes.filter(c => !cia || c.cias1.includes(cia) || c.cias2.includes(cia));
+    $('#rotas-info').replaceChildren(el('p', caminhos.length ? 'Sem voo direto. Caminhos com 1 conexão, do mais curto ao mais longo:' : 'Não encontrei caminho direto nem com 1 conexão.'));
+    for (const c of caminhos) {
+      const linha = [arco(origem(c.de), c.via), arco(c.via, c.para)];
+      for (const l of linha) L.polyline(l, { color: '#ff650e', weight: 2 }).addTo(camada);
+      bolinha(linha[0].at(-1), '#2f6234', c.via.cidade); bolinha(linha[1].at(-1), '#ff650e', c.para.cidade);
+      limites.push(...linha.flat());
+      const item = el('div', null, 'voo'), t = el('div', null, 'info');
+      t.append(el('strong', `${c.de} → ${c.via.cidade} (${c.via.cod}) → ${c.para.cod}`), el('br'), el('small', `${horas(c.min)} voando · ${c.km.toLocaleString('pt-BR')} km · ${c.cias1.join(', ')} / ${c.cias2.join(', ')}`));
+      item.append(t, botoesDestino(c.para, c.de)); trechos.append(item);
+    }
+  } else {
+    $('#rotas-info').replaceChildren(el('p', `${lista.length} destinos com voo direto. Toque num ponto ou numa linha da lista.`));
+    for (const d of lista) {
+      const linha = arco(origem(d.de), d), fim = linha.at(-1) || [d.lat, d.lon];
+      L.polyline(linha, { color: '#ff650e', weight: 1, opacity: .7 }).addTo(camada);
+      bolinha(fim, '#2f6234', `${d.cidade} (${d.cod})`, () => escolher(d)); limites.push(fim);
+      const b = el('button', `${d.cidade} (${d.cod}), ${pais(d.pais)} · ${horas(d.min)}`, 'sec'); b.type = 'button';
+      b.style.margin = '3px'; b.onclick = () => escolher(d); trechos.append(b);
+    }
+    if (alvo) escolher(alvo);
+  }
+  for (const o of rotas.origens) bolinha([o.lat, o.lon], '#09160d', `${o.cidade} (${o.cod})`);
+  if (limites.length) mapa.fitBounds(limites, { padding: [20, 20], maxZoom: 6 });
+}
+$('#f-rotas').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  const origem = codigo(f.origem.value), destino = f.destino.value ? codigo(f.destino.value) : '';
+  if (!origem || (f.destino.value && !destino)) return aviso('Escolha os aeroportos nas sugestões.');
+  const r = await tentar(() => api({ acao: 'rotas', origem, destino }));
+  if (!r) return;
+  rotas = r.resultado;
+  f.cia.replaceChildren(el('option', 'Todas'), ...[...new Set(rotas.destinos.flatMap(d => d.cias))].sort().map(c => el('option', c)));
+  f.cia.options[0].value = '';
+  if (!rotas.origens.length) return aviso('Esse aeroporto não tem rotas na base.');
+  const alvos = destino ? destino.split(',') : [];
+  f.cia.onchange = () => desenhar(alvos);
+  desenhar(alvos);
 };
 $('form[data-acao=destino]').onsubmit = async e => {
   e.preventDefault(); const f = e.target;

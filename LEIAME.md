@@ -33,3 +33,7 @@ Na Vercel, crie `ADMIN_WHATSAPP` (DDD + número) e `CALLMEBOT_APIKEY` (chave que
 
 - Calendário (`google_flights_calendar`): 1 busca por rota e mês. Comparação de saídas: até 8 buscas. Tudo com cache de 24h.
 - `aeroportos.json`: aeroportos com voo regular, gerado do OurAirports (domínio público).
+
+## Mapa de voos diretos
+
+Base: github.com/Jonty/airline-route-data (sem licença declarada; uso interno). Mapa: Leaflet (em `vendor/`) com imagens do OpenStreetMap.
