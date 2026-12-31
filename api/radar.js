@@ -7,7 +7,7 @@ import { enviarWhatsApp } from '../lib/whatsapp.js';
 import { lerDicas, enviarDicas, textoAnuncio } from '../lib/dicas.js';
 import { lerCalendario, compararSaidas, periodo } from '../lib/calendario.js';
 import { carregarRotas, montarRotas } from '../lib/rotas.js';
-import { compararParadas } from '../lib/paradas.js';
+import { compararParadas, escolherParadas } from '../lib/paradas.js';
 import { extrairOferta } from '../lib/extrair.js';
 
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -22,13 +22,15 @@ const mesValido = (mes, noites) => {
 };
 
 const acoes = {
-  async paradas({ origem, destino, mes, min, max, paradas }) {
-    const um = c => /^[A-Z]{3}$/.test(c || '');
+  async melhores({ origem, destino, mes, paradas }) {
     exige(IATA.test(origem || '') && IATA.test(destino || ''), 'Escolha origem e destino na lista.');
-    mesValido(mes, 0);
-    exige(Number.isInteger(min) && Number.isInteger(max) && min >= 1 && max >= min && max <= 60, 'Use de 1 a 60 dias na parada.');
-    exige(Array.isArray(paradas) && paradas.length >= 1 && paradas.length <= 6 && paradas.every(p => um(p?.de) && um(p.via) && um(p.para)), 'Marque de 1 a 6 cidades de parada.');
-    return compararParadas(supabase, { origem, destino, mes, min, max, paradas: paradas.map(({ de, via, para }) => ({ de, via, para })) });
+    if (mes) mesValido(mes, 0);
+    let vias = [];
+    if (paradas === true) {
+      try { vias = escolherParadas(montarRotas(await carregarRotas(), origem.split(','), destino.split(',')).conexoes); }
+      catch (e) { console.error(e); }
+    }
+    return compararParadas(supabase, { origem, destino, mes, paradas: vias });
   },
   async rotas({ origem, destino }) {
     exige(IATA.test(origem || '') && (!destino || IATA.test(destino)), 'Escolha os aeroportos na lista.');

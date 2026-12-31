@@ -52,8 +52,8 @@ h2{font-size:18px;margin:26px 0 4px}small{color:var(--mu)}
 .cal button.menor{background:var(--lar);border-color:var(--lar);color:#fff}.cal button.menor small{color:#fff}.cal .marcado,.cal button.menor.marcado{background:var(--az);border-color:var(--az);color:#fff}.cal .marcado small{color:#fff}
 .cal button:disabled{opacity:.35;cursor:default}
 a.botao{display:block;text-align:center;background:var(--lar);color:#fff;border-radius:10px;padding:14px;margin:12px 0;font-weight:800;text-decoration:none}
-.marcar{display:flex!important;gap:8px;align-items:center;flex:1;min-width:180px;color:var(--tx)!important;font-size:14px!important}.marcar input{width:auto;margin:0}
 #mapa{height:420px;border-radius:12px;margin:10px 0;z-index:0}#rotas-lista{max-height:420px;overflow:auto}
+.marcar{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px}.marcar input{width:auto;margin:0}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700}
 #login{max-width:380px;margin:0 auto}#login button{width:100%;margin-top:8px}
 </style>
@@ -77,6 +77,17 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
   </div>
 </form>
 <section id="resultado"></section>
+<form id="f-melhores" class="caixa" style="margin-top:14px">
+  <b>💰 Os 3 mais baratos</b><br><small>Escolha origem e destino. O mês é opcional.</small>
+  <div class="campos" style="margin-top:8px">
+    <label class="larga">Saindo de<input name="origem" data-auto autocomplete="off" value="Rio de Janeiro (GIG,SDU)" required></label>
+    <label class="larga">Para<input name="destino" data-auto autocomplete="off" placeholder="País, cidade ou aeroporto" required></label>
+    <label class="larga">Mês<select name="mes" class="mes12"><option value="">Qualquer mês (próximos 6)</option></select></label>
+    <button type="submit" class="larga">Achar</button>
+  </div>
+  <label class="marcar"><input type="checkbox" name="paradas">Testar também parada de até 20 dias em outra cidade (gasta 7 buscas em vez de 1)</label>
+  <div id="melhores"></div>
+</form>
 <form id="f-saidas" class="caixa" style="margin-top:14px">
   <b>🌍 De onde sai mais barato?</b><br><small>Escolha o destino e compare 8 cidades do Brasil. Usa até 8 buscas do plano.</small>
   <div class="campos" style="margin-top:8px">
@@ -97,7 +108,6 @@ details{margin-top:26px}summary{cursor:pointer;font-weight:700}
   </div>
   <div id="mapa" hidden></div>
   <div id="rotas-info"></div>
-  <div id="precos-paradas"></div>
   <div id="rotas-lista"></div>
 </form>
 
@@ -429,7 +439,7 @@ for (const sel of document.querySelectorAll('.mes12')) {
     const o = el('option', d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
     o.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; sel.append(o);
   }
-  sel.selectedIndex = 3;
+  sel.selectedIndex = sel.options[0].value ? 3 : 0;
 }
 
 // Mês atual e os 10 seguintes
@@ -520,21 +530,18 @@ function desenhar(alvos = []) {
     m.bindTooltip(el('span', nome)); if (aoTocar) m.on('click', aoTocar);
   };
   const alvo = lista.find(d => alvos.includes(d.cod));
-  const trechos = $('#rotas-lista'); trechos.replaceChildren(); $('#precos-paradas').replaceChildren();
+  const trechos = $('#rotas-lista'); trechos.replaceChildren();
   if (alvos.length && !alvo) {
     const caminhos = rotas.conexoes.filter(c => !cia || c.cias1.includes(cia) || c.cias2.includes(cia));
     $('#rotas-info').replaceChildren(el('p', caminhos.length ? 'Sem voo direto. Caminhos com 1 conexão, do mais curto ao mais longo:' : 'Não encontrei caminho direto nem com 1 conexão.'));
-    if (caminhos.length) painelParadas(caminhos);
-    for (const [n, c] of caminhos.entries()) {
+    for (const c of caminhos) {
       const linha = [arco(origem(c.de), c.via), arco(c.via, c.para)];
       for (const l of linha) L.polyline(l, { color: '#ff650e', weight: 2 }).addTo(camada);
       bolinha(linha[0].at(-1), '#2f6234', c.via.cidade); bolinha(linha[1].at(-1), '#ff650e', c.para.cidade);
       limites.push(...linha.flat());
       const item = el('div', null, 'voo'), t = el('div', null, 'info');
       t.append(el('strong', `${c.de} → ${c.via.cidade} (${c.via.cod}) → ${c.para.cod}`), el('br'), el('small', `${horas(c.min)} voando · ${c.km.toLocaleString('pt-BR')} km · ${c.cias1.join(', ')} / ${c.cias2.join(', ')}`));
-      const marcar = el('label', null, 'marcar'), caixa = el('input'); caixa.type = 'checkbox'; caixa.checked = n < 5; caixa.dataset.n = n;
-      marcar.append(caixa, 'Comparar preço');
-      item.append(t, marcar); trechos.append(item);
+      item.append(t, botoesDestino(c.para, c.de)); trechos.append(item);
     }
   } else {
     $('#rotas-info').replaceChildren(el('p', `${lista.length} destinos com voo direto. Toque num ponto ou numa linha da lista.`));
@@ -550,47 +557,29 @@ function desenhar(alvos = []) {
   for (const o of rotas.origens) bolinha([o.lat, o.lon], '#09160d', `${o.cidade} (${o.cod})`);
   if (limites.length) mapa.fitBounds(limites, { padding: [20, 20], maxZoom: 6 });
 }
-// Preço de cada caminho: dois bilhetes só de ida, com dias na parada
-function painelParadas(caminhos) {
-  const area = $('#precos-paradas'), campos = el('div', null, 'campos');
-  const campo = (rotulo, entrada) => { const l = el('label', rotulo); l.append(entrada); campos.append(l); return entrada; };
-  const mes = el('select'); for (const o of $('#f-saidas').mes.options) mes.append(o.cloneNode(true)); mes.selectedIndex = 3;
-  campo('Mês do 1º voo', mes);
-  const numero = v => { const i = el('input'); i.type = 'number'; i.min = 1; i.max = 60; i.value = v; return i; };
-  const min = campo('Mínimo de dias na parada', numero(1)), max = campo('Máximo de dias', numero(20));
-  const b = el('button', '💰 Comparar preços', 'larga'); b.type = 'button'; campos.append(b);
-  const saida = el('div');
-  area.append(campos, el('small', 'Marque até 6 cidades abaixo. Usa 2 buscas por cidade, mais 1 para a passagem direta.'), saida);
-  b.onclick = async () => {
-    const marcados = [...document.querySelectorAll('#rotas-lista input:checked')].map(i => caminhos[i.dataset.n]);
-    if (!marcados.length || marcados.length > 6) return aviso('Marque de 1 a 6 cidades de parada.');
-    const f = $('#f-rotas');
-    b.disabled = true; saida.replaceChildren(el('small', 'Comparando os preços…'));
-    const r = await tentar(() => api({ acao: 'paradas', origem: codigo(f.origem.value), destino: codigo(f.destino.value), mes: mes.value,
-      min: Number(min.value), max: Number(max.value), paradas: marcados.map(c => ({ de: c.de, via: c.via.cod, para: c.para.cod })) }));
-    b.disabled = false; saida.replaceChildren();
-    if (r) mostrarParadas(saida, r.resultado, marcados);
-  };
-}
-function mostrarParadas(saida, { opcoes, semParada, semPreco }, caminhos) {
-  saida.append(el('h2', 'Do mais barato ao mais caro'));
-  const voo = (de, para, data) => link(`${de} → ${para} em ${br(data)}`, googleFlights(de, para, data));
-  if (semParada) {
+// Os 3 mais baratos entre passagem única e, se marcado, com parada de até 20 dias
+$('#f-melhores').onsubmit = async e => {
+  e.preventDefault(); const f = e.target, saida = $('#melhores');
+  const origem = codigo(f.origem.value), destino = codigo(f.destino.value);
+  if (!origem || !destino) return aviso('Escolha origem e destino nas sugestões.');
+  const botao = f.querySelector('button[type=submit]'); botao.disabled = true;
+  saida.replaceChildren(el('small', 'Procurando os mais baratos…'));
+  const r = await tentar(() => api({ acao: 'melhores', origem, destino, mes: f.mes.value, paradas: f.paradas.checked }));
+  botao.disabled = false; saida.replaceChildren();
+  const noGoogle = () => saida.append(link('Ver essa rota no Google Flights', 'https://www.google.com/travel/flights?' + new URLSearchParams({ q: `Flights to ${destino.split(',')[0]} from ${origem.split(',')[0]} one way`, hl: 'pt-BR', curr: 'BRL' })));
+  if (!r) return noGoogle();
+  const { melhores, incompleto } = r.resultado;
+  if (!melhores.length) { saida.append(el('p', 'Não encontrei preço para essa rota.')); return noGoogle(); }
+  const voo = (de, para, data) => link(`${de} → ${para} em ${br(data)} ✈️`, googleFlights(de, para, data));
+  melhores.forEach((o, n) => {
     const l = el('div', null, 'voo'), t = el('div', null, 'info');
-    t.append(el('strong', 'Para comparar: passagem única'), el('br'), voo(semParada.origem, semParada.destino, semParada.ida));
-    l.append(t, el('span', `👤 ${reais(semParada.preco)}`, 'preco')); saida.append(l);
-  }
-  if (!opcoes.length) saida.append(el('p', 'Nenhuma combinação com preço nesse intervalo.'));
-  for (const o of opcoes) {
-    const cidade = caminhos.find(c => c.via.cod === o.via).via.cidade;
-    const l = el('div', null, 'voo'), t = el('div', null, 'info');
-    t.append(el('strong', `Parando em ${cidade} · ${o.dias} dia(s)`), el('br'), voo(o.de, o.via, o.ida1), el('small', ` ${reais(o.preco1)}`), el('br'), voo(o.via, o.para, o.ida2), el('small', ` ${reais(o.preco2)}`));
-    if (semParada) t.append(el('br'), el('small', o.total < semParada.preco ? `Economia de ${reais(semParada.preco - o.total)}` : `${reais(o.total - semParada.preco)} mais caro que a passagem única`));
+    t.append(el('strong', `${n + 1}º ${o.via ? `parando em ${o.cidade} por ${o.dias} dia(s)` : 'passagem única'}`), el('br'));
+    if (o.via) t.append(voo(o.de, o.via, o.ida1), el('br'), voo(o.via, o.para, o.ida2));
+    else t.append(voo(o.de, o.para, o.ida1));
     l.append(t, el('span', `👤 ${reais(o.total)}`, 'preco'), estimado(o.total * 2)); saida.append(l);
-  }
-  if (semPreco) saida.append(el('small', `${semPreco} cidade(s) sem preço nesse intervalo.`));
-  saida.append(el('p', 'Só ida, por pessoa. São duas passagens separadas: se o 1º voo atrasar, a 2ª companhia não é obrigada a te remarcar, a bagagem é despachada de novo e é preciso conferir visto ou autorização no país da parada e na China. A volta não está incluída.'));
-}
+  });
+  saida.append(el('small', 'Só ida, preço por pessoa.' + (melhores.some(o => o.via) ? ' Com parada são duas passagens separadas: atraso na primeira não garante remarcação na segunda, e é preciso conferir vistos.' : '') + (incompleto ? ' Algumas consultas falharam, a lista pode estar incompleta.' : '')));
+};
 
 $('#f-rotas').onsubmit = async e => {
   e.preventDefault(); const f = e.target;

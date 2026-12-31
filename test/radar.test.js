@@ -1,6 +1,6 @@
 import { lerCalendario, compararSaidas } from '../lib/calendario.js';
 import { montarRotas } from '../lib/rotas.js';
-import { melhorCombinacao } from '../lib/paradas.js';
+import { melhorCombinacao, compararParadas, escolherParadas } from '../lib/paradas.js';
 import { lerDicas, mensagemDoDia } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -135,4 +135,16 @@ test('paradas: menor soma respeitando os dias na cidade', () => {
   const c = melhorCombinacao([p('2027-03-01', 3000), p('2027-03-10', 2000)], [p('2027-03-10', 100), p('2027-03-15', 1500), p('2027-04-20', 10)], 1, 20);
   assert.deepEqual([c.total, c.dias, c.ida1, c.ida2], [3100, 9, '2027-03-01', '2027-03-10']);
   assert.equal(melhorCombinacao([p('2027-03-01', 1)], [p('2027-03-05', 1)], 20, 30), null);
+});
+
+test('3 mais baratos: qualquer mês usa 1 busca e ordena', async () => {
+  const original = globalThis.fetch;
+  let buscas = 0;
+  globalThis.fetch = async () => { buscas++; return { ok: true, json: async () => ({ prices: [900, 500, 700, 600].map((price, i) => ({ outbound_date: `2027-02-0${i + 1}`, price })) }) }; };
+  try {
+    const r = await compararParadas(bancoFalso(), { origem: 'GIG', destino: 'PEK' }, new Date('2027-01-10T12:00:00Z'));
+    assert.equal(buscas, 1);
+    assert.deepEqual(r.melhores.map(m => m.total), [500, 600, 700]);
+    assert.equal(escolherParadas(['ZZZ', 'DOH'].map(cod => ({ de: 'GIG', via: { cod }, para: { cod: 'PEK' } })), 1)[0].via, 'DOH');
+  } finally { globalThis.fetch = original; }
 });
