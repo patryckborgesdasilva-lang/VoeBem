@@ -1,5 +1,6 @@
 import { lerCalendario, compararSaidas } from '../lib/calendario.js';
 import { montarRotas } from '../lib/rotas.js';
+import { melhorCombinacao } from '../lib/paradas.js';
 import { lerDicas, mensagemDoDia } from '../lib/dicas.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,4 +128,11 @@ test('rotas: junta aeroportos da origem e acha 1 conexão', () => {
   assert.deepEqual(r.destinos.map(d => d.cod), ['CGH', 'DXB']);
   assert.deepEqual(r.conexoes.map(c => [c.de, c.via.cod, c.km]), [['GIG', 'DXB', 150]]);
   assert.equal(montarRotas(base, ['GIG'], ['DXB']).conexoes.length, 0);
+});
+
+test('paradas: menor soma respeitando os dias na cidade', () => {
+  const p = (ida, preco) => ({ ida, preco });
+  const c = melhorCombinacao([p('2027-03-01', 3000), p('2027-03-10', 2000)], [p('2027-03-10', 100), p('2027-03-15', 1500), p('2027-04-20', 10)], 1, 20);
+  assert.deepEqual([c.total, c.dias, c.ida1, c.ida2], [3100, 9, '2027-03-01', '2027-03-10']);
+  assert.equal(melhorCombinacao([p('2027-03-01', 1)], [p('2027-03-05', 1)], 20, 30), null);
 });
